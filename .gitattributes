@@ -1,0 +1,24 @@
+# Code runs on the Raspberry Pi (Linux): keep every text file LF,
+# even when committed from Windows with core.autocrlf=true.
+* text=auto eol=lf
+
+# Windows-only scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never touch line endings or try to diff them.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ttf binary
+*.otf binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.flac binary
+*.mid binary
+*.joblib binary
+*.pkl binary
+*.npz binary
+*.tflite binary
