@@ -1,0 +1,52 @@
+# AGENTS.md
+
+給所有 AI agent（Claude Code、Codex、Cursor……）的專案規則。`CLAUDE.md` 會匯入本檔，**規則只寫在這裡**。
+完整的設計和背景理由見 [docs/DESIGN.md](docs/DESIGN.md)。動手前先讀它。
+
+## 專案
+
+TempoBeat：在 Raspberry Pi 3B 上執行的節奏遊戲，玩家用拍手和敲擊板打音符。音訊 process 負責 onset 偵測和分類；遊戲 process 用 pygame-ce 處理判定和畫面。兩個 process 透過 `multiprocessing.Queue` 傳遞 `HitEvent`。
+
+## 硬性規則
+
+1. **所有功能都在 Pi 3B 上執行**（64-bit Raspberry Pi OS、1GB RAM、CPU 很弱）。不能依賴筆電或網路服務。
+2. **Python 版本以 Pi 上的版本為準**，程式碼至少要相容 Python 3.11。不要使用 3.12 以後才有的語法，例如 `type X = ...`、PEP 695 泛型。
+3. **遊戲使用 `pygame-ce`**，不是 `pygame`。
+4. **Pi 上執行的程式不能 import** `librosa`、`numba`、`torch`、`tensorflow`。特徵用 numpy 實作。
+5. **時間戳一律使用 `time.monotonic()`。** `HitEvent.t` 是打擊實際發生的時間（從 callback 的時間資訊加上樣本位置回推），不是分類完成的時間。不要使用 `pygame.mixer.music.get_pos()`。
+6. **`tempobeat/shared/` 是全組的介面契約。** 沒有人類組員明確同意，不要修改。修改時要同時更新 `docs/DESIGN.md` 和 `tests/test_shared_contracts.py`。
+7. **特徵擷取只寫在 `tempobeat/classifier/features.py`**，訓練和推論都呼叫它。不能另外寫一份。
+8. **每一次打擊都不播音效**，回饋只用視覺呈現（見 DESIGN §2.4）。
+9. **繪圖要省**：內部解析度 720p 以下；光暈和模糊這類特效要預先算好存成圖檔，不能每一幀即時計算。
+10. **不要 commit 音檔或錄音資料**（`assets/music/` 的音檔、`data/`）。生日快樂歌的 `.mid` 原始檔可以 commit。
+11. 美術方面做出自己的視覺識別，不要模仿任何現有音遊的外觀或素材。
+12. **加入外部素材（字型、圖片、音效）時，要在同一個 PR 裡登記到 `assets/CREDITS.md`**，寫明來源和授權。只能用允許再散布的素材（例如 CC0、CC BY、SIL OFL）。專案本身是 MIT 授權（見 `LICENSE`）。
+
+## 資料夾與負責人
+
+只修改你被指派的範圍。需要動到別人的資料夾時，先告知負責的人類組員。
+
+| 資料夾 | 角色 |
+|---|---|
+| `tempobeat/shared/` | 全組（契約） |
+| `tempobeat/audio/` | A 音訊與系統 |
+| `tempobeat/classifier/`、`tools/record.py`、`tools/segment.py`、`tools/train.py` | B 機器學習 |
+| `tempobeat/game/` | C 遊戲邏輯 |
+| `tempobeat/ui/`、`assets/` | D 介面與美術 |
+| `charts/`、`tools/gen_chart.py` | E 整合與內容 |
+
+## 測試
+
+- 執行方式：`python -m pytest`
+- 改到判定邏輯（`tempobeat/game/`）時，必須新增或更新單元測試，並確認全部通過。
+- 改到 `tempobeat/shared/` 時，`tests/test_shared_contracts.py` 必須全部通過。
+
+## 版本控制
+
+- 在 feature 分支上開發，用小 PR 合回 main。**main 必須隨時能在 Pi 上執行。**
+- 套件版本鎖在 `requirements.txt`。**scikit-learn 在筆電和 Pi 上必須是同一個版本。**
+- 實驗數據（延遲、混淆矩陣、準確率）存進 `docs/results/`。
+
+## 語言
+
+文件和註解使用繁體中文或英文；程式碼的識別字使用英文。
