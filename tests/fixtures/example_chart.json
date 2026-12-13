@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "title": "Example in 3/4",
+  "audio": "example.ogg",
+  "bpm": 120,
+  "beats_per_bar": 3,
+  "offset_ms": 1000,
+  "notes": [
+    {"beat": 3, "type": "clap"},
+    {"beat": -1, "type": "clap"},
+    {"beat": 0, "type": "clap"},
+    {"beat": 1.5, "type": "clap"},
+    {"beat": 4.5, "type": "knock"}
+  ]
+}
