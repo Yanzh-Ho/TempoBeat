@@ -84,3 +84,25 @@ python tools/record.py record --person team --label reject --kind music --durati
 ## 6. 接下來的流程
 
 之後 `tools/segment.py` 會用遊戲裡同一個 onset 偵測器切出每一下，片段標籤直接沿用整段檔名，所以「一段只能有一種聲音」非常重要。
+
+## 附錄：在筆電上錄音（Pi 尚未就緒時的暫行做法）
+
+> **狀態：待組內同意。** DESIGN §4.2 規定用 Pi 加 Seiren 錄音。這個附錄是 Pi 環境拖延時的替代方案，同意前請不要用筆電錄正式資料。
+
+同一支 Seiren、同樣是 48000 Hz 的話，換成哪台電腦本身影響不大。會影響分類器的是**聲音被怎麼處理過**，以及**擺位和房間**。筆電資料必須全部符合下列條件：
+
+- [ ] **關掉音效處理**：Windows「設定 → 系統 → 音效 → Microphone (Razer Seiren V3 Mini)」，把「音訊增強」關閉，「格式」設成 48000 Hz。有裝 Razer Synapse 的話，關閉麥克風的降噪、自動增益等增強功能。自動增益會改變每一下的音量和音色，是最大的風險。
+- [ ] **固定增益**：同一頁的「輸入音量」設好後就不要再動，用 `check` 確認最大聲的拍手峰值在 -6 到 -1 dBFS、沒有 `CLIP!`。把音量值寫進 `--note`，例如 `--note "win-vol=80"`。
+- [ ] **擺位和 demo 一樣**：同一張桌子、照膠帶標記、同一塊敲擊板。房間反射音佔了特徵的一大部分，換房間或換桌子的影響比換電腦大。
+- [ ] **選 WASAPI 裝置**：`python tools/record.py devices` 裡的 Seiren 有三個，選 `Windows WASAPI` 那個（MME 和 DirectSound 會多一層混音器轉換）。
+- [ ] **存到 `data/raw_laptop/`**：筆電和 Pi 各自從 `01` 開始編號，存在同一個資料夾一定會撞名。每個指令都要加 `--raw-dir data/raw_laptop`，上傳雲端硬碟時也放在 `data/raw_laptop/`，**不要和 `data/raw/` 混在一起**。
+
+指令範例（Windows PowerShell，先啟動 venv）：
+
+```powershell
+python tools/record.py check --device "Seiren WASAPI"
+python tools/record.py record --person p1 --label clap --takes 2 --device "Seiren WASAPI" --raw-dir data/raw_laptop --note "win-vol=80"
+python tools/record.py status --raw-dir data/raw_laptop
+```
+
+**筆電資料能不能拿來訓練，最後用數據決定**：Pi 就緒後錄一小份 Pi 資料當測試集，比較「只用筆電資料訓練」和「只用 Pi 資料訓練」在這份測試集上的準確率。差不多就保留筆電資料；明顯變差就只用 Pi 資料，筆電資料只拿來調整特徵和模型參數。結果存進 `docs/results/`。
