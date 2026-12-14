@@ -1,0 +1,56 @@
+# APT. 譜面原稿。改完執行：python tools/gen_chart.py charts/src/apt.txt
+# 拍點：149 BPM 固定；第 0 小節第一拍在 0.368s（6.81s 的重拍 = 第 4 小節）。
+# 一行一小節，每小節 8 格 = 八分音符（中間的空白隔開前後兩拍）。C = 拍手、K = 敲擊、. = 空。
+# 音檔剪成前奏＋主歌＋副歌（0:00–0:58.33）。照使用者錄的打法：
+#   第 0–3 小節：前奏到「Game Start」唱完，每兩拍拍一次手
+#   第 4–11 小節：第一個錄音；第 12–27 小節：第二個錄音；第 28–35 小節：第一個錄音再一次
+title: APT.
+artist: ROSÉ & Bruno Mars
+audio: apt.ogg
+bpm: 149
+beats_per_bar: 4
+offset_ms: 368
+min_gap_s: 0
+switch_gap_beats: 0
+
+# --- 第 0 小節：前奏
+| C . . .  C . . . |
+| C . . .  C . . . |
+| C . . .  C . . . |
+| C . . .  C . . . |
+# --- 第 4 小節：第一個錄音
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . . K  K K K . |
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . . K  K K K . |
+# --- 第 12 小節：第二個錄音（前 8 小節）
+| C . K .  C . K . |
+| C . K .  C . K . |
+| C . K .  C . K . |
+| C . K .  K K K . |
+| C . K .  C . K . |
+| C . K .  C . K . |
+| C . K .  C . K . |
+| C . K .  K K K . |
+# --- 第 20 小節：第二個錄音（後 8 小節）
+| C . K C  . K C . |
+| K . K .  C . K . |
+| C . K C  . K C . |
+| K . K .  K . . . |
+| C . K C  . K C . |
+| K . K .  K . K . |
+| C . K C  . K C . |
+| K . K .  K . K . |
+# --- 第 28 小節：第一個錄音（重複）
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . . K  K K K . |
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . K K  C K K . |
+| C . . K  K K K . |
