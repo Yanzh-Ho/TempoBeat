@@ -23,7 +23,7 @@ from functools import lru_cache
 import numpy as np
 
 PRE_ONSET_S = 0.010  # keep the attack even if the onset estimate is a little late
-POST_ONSET_S = 0.090
+POST_ONSET_S = 0.090  # default and maximum; a model may use less (train.py --post-onset-ms)
 FRAME_S = 0.020
 HOP_S = 0.010
 N_MELS = 40
@@ -41,9 +41,13 @@ FEATURE_NAMES: tuple[str, ...] = (
 FEATURE_DIM = len(FEATURE_NAMES)
 
 
-def segment_length(samplerate: int) -> int:
+def segment_length(samplerate: int, post_onset_s: float = POST_ONSET_S) -> int:
     """Number of samples in one feature window."""
-    return round((PRE_ONSET_S + POST_ONSET_S) * samplerate)
+    if not FRAME_S - PRE_ONSET_S - 1e-9 <= post_onset_s <= POST_ONSET_S + 1e-9:
+        raise ValueError(
+            f"post_onset_s must be in [{FRAME_S - PRE_ONSET_S:.3f}, {POST_ONSET_S:.3f}], got {post_onset_s}"
+        )
+    return round((PRE_ONSET_S + post_onset_s) * samplerate)
 
 
 def window_start(onset_sample: int, samplerate: int) -> int:
@@ -100,13 +104,18 @@ def _window(frame_len: int) -> np.ndarray:
     return w
 
 
-def extract(segment: np.ndarray, samplerate: int, normalize: bool = True) -> np.ndarray:
+def extract(
+    segment: np.ndarray, samplerate: int, normalize: bool = True, post_onset_s: float = POST_ONSET_S
+) -> np.ndarray:
     """Feature vector (FEATURE_DIM,) float32 for one hit window.
 
     segment     mono samples, int16 or float in [-1, 1]. Shorter windows are
                 zero-padded and longer ones truncated to segment_length().
-    normalize   peak-normalize first (default). Training and inference must
-                use the same value; the saved model records it.
+    normalize   peak-normalize first (default).
+    post_onset_s  how much audio after the onset to use (shorter = lower
+                latency, less information).
+    Training and inference must use the same settings; the saved model
+    records them and HitClassifier passes them back in.
     """
     x = np.asarray(segment)
     if x.ndim != 1:
@@ -114,7 +123,7 @@ def extract(segment: np.ndarray, samplerate: int, normalize: bool = True) -> np.
     x = x.astype(np.float64)
     if np.issubdtype(np.asarray(segment).dtype, np.integer):
         x /= 32768.0
-    length = segment_length(samplerate)
+    length = segment_length(samplerate, post_onset_s)
     if x.size < length:
         x = np.pad(x, (0, length - x.size))
     else:
@@ -142,8 +151,10 @@ def extract(segment: np.ndarray, samplerate: int, normalize: bool = True) -> np.
     ).astype(np.float32)
 
 
-def extract_batch(segments: np.ndarray, samplerate: int, normalize: bool = True) -> np.ndarray:
+def extract_batch(
+    segments: np.ndarray, samplerate: int, normalize: bool = True, post_onset_s: float = POST_ONSET_S
+) -> np.ndarray:
     """(N, FEATURE_DIM) features for N windows of equal length."""
-    return np.stack([extract(s, samplerate, normalize) for s in segments]) if len(segments) else (
+    return np.stack([extract(s, samplerate, normalize, post_onset_s) for s in segments]) if len(segments) else (
         np.zeros((0, FEATURE_DIM), dtype=np.float32)
     )

@@ -33,6 +33,8 @@ class HitClassifier:
         self.labels = [SoundLabel(label) for label in bundle["labels"]]
         self.samplerate = int(bundle["samplerate"])
         self.normalize = bool(bundle["normalize"])
+        # models saved before the window became configurable used the default
+        self.post_onset_s = float(bundle.get("post_onset_s", features.POST_ONSET_S))
         if list(bundle["feature_names"]) != list(features.FEATURE_NAMES):
             raise ModelMismatchError("模型的特徵和目前的 features.py 不一致，請重新執行 tools/train.py")
 
@@ -59,11 +61,11 @@ class HitClassifier:
     @property
     def window_length(self) -> int:
         """Samples the audio process must pass to classify()."""
-        return features.segment_length(self.samplerate)
+        return features.segment_length(self.samplerate, self.post_onset_s)
 
     def classify(self, window: np.ndarray) -> tuple[SoundLabel, float]:
         """(label, confidence in [0, 1]) for one feature window at self.samplerate."""
-        feats = features.extract(window, self.samplerate, self.normalize)
+        feats = features.extract(window, self.samplerate, self.normalize, self.post_onset_s)
         proba = self.model.predict_proba(feats[None, :])[0]
         best = int(np.argmax(proba))
         label = SoundLabel(str(self.model.classes_[best]))

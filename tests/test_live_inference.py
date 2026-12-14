@@ -103,3 +103,33 @@ def test_hit_classifier_refuses_stale_feature_set():
     bundle["feature_names"] = ["old"]
     with pytest.raises(ModelMismatchError):
         HitClassifier(bundle)
+
+
+# --- configurable feature window -------------------------------------------
+
+
+def test_shorter_window_uses_only_the_start_of_the_segment():
+    rng = np.random.default_rng(1)
+    full = (rng.standard_normal(features.segment_length(SR)) * 3000).astype(np.int16)
+    short_len = features.segment_length(SR, 0.06)
+    assert short_len == round(0.07 * SR)
+    np.testing.assert_array_equal(
+        features.extract(full, SR, post_onset_s=0.06),
+        features.extract(full[:short_len], SR, post_onset_s=0.06),
+    )
+
+
+@pytest.mark.parametrize("post", [0.005, 0.2])
+def test_window_outside_supported_range_is_rejected(post):
+    with pytest.raises(ValueError):
+        features.segment_length(SR, post)
+
+
+def test_hit_classifier_uses_the_window_saved_with_the_model():
+    from tempobeat.classifier.model import HitClassifier
+
+    bundle = _bundle()
+    bundle["post_onset_s"] = 0.06
+    assert HitClassifier(bundle).window_length == features.segment_length(SR, 0.06)
+    del bundle["post_onset_s"]  # older model files
+    assert HitClassifier(bundle).window_length == features.segment_length(SR)

@@ -38,7 +38,7 @@ LABELS = [label.value for label in SoundLabel]  # clap, knock, reject
 
 
 class Dataset:
-    def __init__(self, segments_dir: Path, normalize: bool) -> None:
+    def __init__(self, segments_dir: Path, normalize: bool, post_onset_s: float = features.POST_ONSET_S) -> None:
         files = sorted(segments_dir.glob("*.npz"))
         if not files:
             sys.exit(f"{segments_dir} 裡沒有片段，先執行 python tools/segment.py")
@@ -51,7 +51,9 @@ class Dataset:
                     continue
                 sr = int(d["samplerate"])
                 rates.add(sr)
-                xs.append(features.extract_batch(d["segments"], sr, normalize))
+                if d["segments"].shape[1] < features.segment_length(sr, post_onset_s):
+                    sys.exit(f"{f.name} 的片段比要求的窗口短，請重新執行 tools/segment.py")
+                xs.append(features.extract_batch(d["segments"], sr, normalize, post_onset_s))
                 ys += [str(d["label"])] * n
                 persons += [str(d["person"])] * n
                 stems += [str(d["stem"])] * n
@@ -134,13 +136,13 @@ def report(name: str, data: Dataset, pred: np.ndarray, evaluated: np.ndarray) ->
     return bal
 
 
-def time_inference(model, data: Dataset, normalize: bool, n: int = 200) -> tuple[float, float]:
+def time_inference(model, data: Dataset, normalize: bool, post_onset_s: float, n: int = 200) -> tuple[float, float]:
     """Mean ms per hit for feature extraction and predict_proba, one hit at a time."""
-    length = features.segment_length(data.samplerate)
+    length = features.segment_length(data.samplerate, post_onset_s)
     rng = np.random.default_rng(0)
     seg = (rng.standard_normal((n, length)) * 3000).astype(np.int16)
     t0 = time.perf_counter()
-    feats = [features.extract(s, data.samplerate, normalize) for s in seg]
+    feats = [features.extract(s, data.samplerate, normalize, post_onset_s) for s in seg]
     t1 = time.perf_counter()
     for f in feats:
         model.predict_proba(f[None, :])
@@ -154,9 +156,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", choices=["rf", "svm", "best"], default="best", help="要存的模型（預設：評估最好的）")
     parser.add_argument("--model-out", type=Path, default=MODEL_PATH)
     parser.add_argument("--no-normalize", action="store_true", help="不做音量正規化（只用來比較）")
+    parser.add_argument(
+        "--post-onset-ms", type=float, default=features.POST_ONSET_S * 1000,
+        help=f"onset 後取多少 ms 算特徵（預設 {features.POST_ONSET_S * 1000:g}，也是上限）；越短延遲越低",
+    )
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
     normalize = not args.no_normalize
+    post_onset_s = args.post_onset_ms / 1000
+    try:
+        features.segment_length(48_000, post_onset_s)
+    except ValueError as exc:
+        sys.exit(str(exc))
 
     import warnings
 
@@ -167,14 +178,14 @@ def main(argv: list[str] | None = None) -> int:
     # Pi can run (Python 3.11?) is not pinned yet; revisit once A pins it.
     warnings.filterwarnings("ignore", message=".*probability.*", category=FutureWarning)
 
-    data = Dataset(args.segments_dir, normalize)
+    data = Dataset(args.segments_dir, normalize, post_onset_s)
     mode, splits = make_splits(data)
     counts = Counter(data.y)
     print(f"片段：{len(data.y)}（" + "、".join(f"{k} {counts[k]}" for k in LABELS if counts[k]) + "）")
     reject_kinds = Counter(k for k, y in zip(data.kind, data.y) if y == SoundLabel.REJECT.value)
     if reject_kinds:
         print("  reject：" + "、".join(f"{k} {v}" for k, v in sorted(reject_kinds.items())))
-    print(f"錄音者：{', '.join(sorted(set(data.person)))}   評估方式：{mode}   音量正規化：{normalize}")
+    print(f"錄音者：{', '.join(sorted(set(data.person)))}   評估方式：{mode}   音量正規化：{normalize}   窗口：onset 後 {post_onset_s * 1000:g} ms")
     if mode != "leave-one-person-out":
         print("  注意：只有一位錄音者，結果只能確認流程可行，不代表對新玩家（助教）的準確率。")
 
@@ -189,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     if choice == "best":
         choice = "rf"
     final = models[choice].fit(data.X, data.y)
-    feat_ms, pred_ms = time_inference(final, data, normalize)
+    feat_ms, pred_ms = time_inference(final, data, normalize, post_onset_s)
     print(f"\n存檔模型：{choice}（以全部資料重新訓練）")
     print(f"筆電上單一打擊的耗時：特徵 {feat_ms:.2f} ms + 推論 {pred_ms:.2f} ms（Pi 3B 預估慢 5–10 倍，需實測）")
 
@@ -200,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
             "labels": list(final.classes_),
             "samplerate": data.samplerate,
             "normalize": normalize,
+            "post_onset_s": post_onset_s,
             "feature_names": list(features.FEATURE_NAMES),
             "sklearn_version": sklearn.__version__,
             "evaluation": {"mode": mode, "balanced_accuracy": scores},
