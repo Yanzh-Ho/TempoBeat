@@ -1,0 +1,706 @@
+"""Integration tests for tempobeat.game.loop.
+驗證完整遊戲狀態機流轉（TITLE -> SONG_SELECT -> CALIBRATION -> PLAYING -> RESULT -> SONG_SELECT）、
+全漏打（All Miss）結算安全性、佇列排空，以及 REJECT 事件只更新指示器不影響判定的行為。
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+from pathlib import Path
+
+import pygame
+import pytest
+
+from tempobeat.game.calibration import MIN_CALIBRATION_HITS
+from tempobeat.game.judge import GOOD_WINDOW, MISS_GRACE, JudgementType
+from tempobeat.game.loop import RESULT_MUSIC_FADEOUT_MS, GameLoop, GameState
+from tempobeat.shared.events import HitEvent, SoundLabel
+
+
+@pytest.fixture(autouse=True)
+def _init_headless_pygame() -> None:
+    """確保測試時不需實體螢幕也能建立 Surface 與 pygame 事件。"""
+    pygame.init()
+    yield
+    pygame.quit()
+
+
+def _write_test_chart(
+    tmp_path: Path,
+    *,
+    audio_name: str = "dummy.ogg",
+    create_audio: bool = True,
+    filename: str = "test_chart.json",
+) -> Path:
+    """在暫存目錄建立符合契約的最小合法譜面檔（預設同步建立對應空音檔）。"""
+    chart_data = {
+        "schema_version": 1,
+        "title": "Integration Test Song",
+        "artist": "Test",
+        "audio": audio_name,
+        "bpm": 120,
+        "beats_per_bar": 4,
+        "offset_ms": 0,
+        "notes": [
+            {"beat": 2, "type": "clap"},   # time = 1.0s
+            {"beat": 4, "type": "knock"},  # time = 2.0s
+        ],
+    }
+    chart_path = tmp_path / filename
+    chart_path.write_text(json.dumps(chart_data), encoding="utf-8")
+    if create_audio:
+        (tmp_path / audio_name).write_bytes(b"")
+    return chart_path
+
+
+def _key_event(key: int) -> pygame.event.Event:
+    return pygame.event.Event(pygame.KEYDOWN, key=key)
+
+
+def test_full_game_lifecycle_with_keyboard_input(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """模擬玩家從標題畫面一路完成校正、遊玩命中到結算並返回選歌的完整流程。"""
+    # 避免寫入真實使用者家目錄的校正設定檔
+    cal_file = tmp_path / "cal.json"
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", lambda offset: cal_file.write_text(str(offset)))
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+
+    # 模擬播放音樂回傳 song_start = 100.0
+    fake_song_start = 100.0
+    clicks: list[float] = []
+    now_box = [0.0]
+
+    def _fake_click() -> float:
+        clicks.append(now_box[0])
+        return now_box[0]
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=True,
+        play_music_fn=lambda _: fake_song_start,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=_fake_click,
+    )
+
+    assert loop.ctx.state == GameState.TITLE
+
+    # 1. 標題 -> 選歌
+    now_box[0] = 1.0
+    loop.step([_key_event(pygame.K_RETURN)], now=1.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+
+    # 2. 選歌 -> 延遲校正（啟動節拍器於 t=10.0）
+    now_box[0] = 10.0
+    loop.step([_key_event(pygame.K_RETURN)], now=10.0)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert loop.ctx.calibration is not None
+    assert loop.ctx.calibration_retry_needed is False
+
+    # 模擬玩家在所有正式校正拍點上精準按 F 鍵（零延遲）
+    for beat_t in loop.ctx.calibration.beat_times:
+        now_box[0] = beat_t
+        loop.step([_key_event(pygame.K_f)], now=beat_t)
+
+    # 推進時間超過最後一拍的容許窗口，自動完成校正並進入 PLAYING
+    end_cal_time = loop.ctx.calibration.beat_times[-1] + 0.5
+    now_box[0] = end_cal_time
+    loop.step([], now=end_cal_time)
+    assert loop.ctx.audio_offset == pytest.approx(0.0)
+    assert loop.ctx.calibration_retry_needed is False
+    assert loop.ctx.state == GameState.PLAYING
+    assert loop.ctx.timeline is not None
+    assert len(clicks) > 0
+
+    # 3. 遊玩階段：分別在 1.0s (101.0) 按 F 拍手、2.0s (102.0) 按 J 敲擊
+    loop.step([_key_event(pygame.K_f)], now=101.0)
+    assert loop.ctx.last_judgement is not None
+    assert loop.ctx.last_judgement.judgement == JudgementType.PERFECT
+    assert loop.ctx.state == GameState.PLAYING
+
+    loop.step([_key_event(pygame.K_j)], now=102.0)
+    assert loop.ctx.last_judgement.judgement == JudgementType.PERFECT
+    assert loop.ctx.last_judgement.combo == 2
+    assert loop.ctx.state == GameState.RESULT
+
+    # 4. 驗證結算統計數據
+    tracker = loop.ctx.timeline.judge_engine.tracker
+    assert tracker.max_combo == 2
+    assert tracker.clap_accuracy == pytest.approx(1.0)
+    assert tracker.knock_accuracy == pytest.approx(1.0)
+
+    # 5. 結算 -> 按 Enter 返回選歌畫面
+    loop.step([_key_event(pygame.K_RETURN)], now=105.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+
+
+def test_all_miss_game_finishes_safely_without_zero_division(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證整首歌完全不打擊（全 Miss）時在 MISS_GRACE 過後正常進入結算且不報錯。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((960, 540))
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        play_music_fn=lambda _: 50.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=lambda: 0.0,
+    )
+    loop.start_song(chart_path)
+    assert loop.ctx.state == GameState.PLAYING
+
+    # 52.2 在最後一顆音符（2.0s）的 MISS_GRACE 緩衝內（52.0 + 0.120 + 0.150 = 52.270），尚未結束
+    loop.step([], now=52.2)
+    assert loop.ctx.state == GameState.PLAYING
+
+    # 超過 GOOD_WINDOW + MISS_GRACE 後結算全部 MISS 並切換到 RESULT
+    loop.step([], now=50.0 + 2.0 + GOOD_WINDOW + MISS_GRACE + 0.01)
+    assert loop.ctx.state == GameState.RESULT
+    assert loop.ctx.timeline is not None
+
+    tracker = loop.ctx.timeline.judge_engine.tracker
+    assert tracker.miss_count == 2
+    assert tracker.combo == 0
+    assert tracker.clap_accuracy == 0.0
+    assert tracker.knock_accuracy == 0.0
+    assert tracker.mean_delta_ms == 0.0
+
+
+def test_audio_queue_drain_and_reject_indicator_update(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證音訊 Queue 事件排空，以及 REJECT 事件會更新偵測指示器但不觸發音符判定。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    audio_q: queue.Queue[HitEvent] = queue.Queue()
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=audio_q,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=False,
+        play_music_fn=lambda _: 10.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=lambda: 0.0,
+    )
+    loop.start_song(chart_path)
+
+    # 音訊 process 在第一顆音符時間點（11.0s）送來一筆 REJECT（例如講話聲）
+    reject_ev = HitEvent(t=11.0, label=SoundLabel.REJECT, conf=0.87)
+    audio_q.put(reject_ev)
+
+    loop.step([], now=11.01)
+    # 偵測指示器必須顯示該筆 REJECT
+    assert loop.ctx.last_detection == reject_ev
+    # 但音符不應被消耗或判錯
+    assert loop.ctx.last_judgement is not None
+    assert loop.ctx.last_judgement.judgement == JudgementType.IGNORE
+    assert loop.ctx.timeline is not None
+    assert loop.ctx.timeline.judge_engine.judged[0] is False
+
+
+def test_loop_delayed_hit_from_queue_after_miss_scan_still_scores_perfect(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證主迴圈先執行 MISS 掃描後，遲到送達的合法 HitEvent 仍能判 PERFECT。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    audio_q: queue.Queue[HitEvent] = queue.Queue()
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=audio_q,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=False,
+        play_music_fn=lambda _: 100.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=lambda: 0.0,
+    )
+    loop.start_song(chart_path)
+
+    # 第一幀在 101.13s 尚未收到音訊分類事件，MISS 掃描不應提前消耗 1.0s 音符
+    loop.step([], now=101.13)
+    assert loop.ctx.timeline is not None
+    assert loop.ctx.timeline.judge_engine.judged[0] is False
+
+    # 下一幀（101.15s）收到實際打擊於 101.05s 的遲到事件，應判為 PERFECT
+    audio_q.put(HitEvent(t=101.05, label=SoundLabel.CLAP, conf=0.95))
+    loop.step([], now=101.15)
+    assert loop.ctx.last_judgement is not None
+    assert loop.ctx.last_judgement.judgement == JudgementType.PERFECT
+    assert loop.ctx.timeline.judge_engine.judged[0] is True
+
+
+def test_calibration_too_few_hits_preserves_offset_and_retries(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證校正沒拍或拍太少時不覆蓋舊 offset、不存檔，並設定重試旗標重新校正。"""
+    saved_offsets: list[float] = []
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.065)
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", lambda offset: saved_offsets.append(offset))
+
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    clicks: list[float] = []
+    current_t = 0.0
+
+    def _record_click() -> float:
+        clicks.append(current_t)
+        return current_t
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=True,
+        play_music_fn=lambda _: 200.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=_record_click,
+    )
+    assert loop.ctx.audio_offset == pytest.approx(0.065)
+
+    # 進入校正
+    loop.start_calibration(now=10.0)
+    first_session = loop.ctx.calibration
+    assert first_session is not None
+    assert loop.ctx.calibration_retry_needed is False
+
+    # 第一輪只拍 3 下（少於 MIN_CALIBRATION_HITS）
+    for beat_t in first_session.beat_times[:3]:
+        current_t = beat_t
+        loop.step([_key_event(pygame.K_f)], now=beat_t)
+
+    # 超過第一輪結束時間 -> 應保留舊 offset、不存檔、重新啟動校正並標記 retry
+    retry_start = first_session.beat_times[-1] + 0.5
+    current_t = retry_start
+    loop.step([], now=retry_start)
+
+    assert saved_offsets == []
+    assert loop.ctx.audio_offset == pytest.approx(0.065)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert loop.ctx.calibration_retry_needed is True
+    assert loop.ctx.calibration is not None
+    assert loop.ctx.calibration is not first_session
+    assert loop.ctx.calibration.start_time == pytest.approx(retry_start)
+
+    # 第二輪（重試）拍滿 MIN_CALIBRATION_HITS 下（click 於拍點播、玩家晚 42ms 打擊），應更新 offset、存檔並進入 PLAYING
+    retry_session = loop.ctx.calibration
+    clicks_before_retry = len(clicks)
+    for beat_t in retry_session.beat_times[:MIN_CALIBRATION_HITS]:
+        current_t = beat_t
+        loop.step([], now=current_t)
+        current_t = beat_t + 0.042
+        loop.step([_key_event(pygame.K_f)], now=current_t)
+
+    assert len(clicks) > clicks_before_retry  # 重試輪也會重新播節拍器 click
+
+    current_t = retry_session.beat_times[-1] + 0.5
+    loop.step([], now=current_t)
+
+    assert len(saved_offsets) == 1
+    assert saved_offsets[0] == pytest.approx(0.042)
+    assert loop.ctx.audio_offset == pytest.approx(0.042)
+    assert loop.ctx.calibration_retry_needed is False
+    assert loop.ctx.state == GameState.PLAYING
+
+
+def test_calibration_plays_metronome_click_on_every_beat_including_warmup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證 CALIBRATION 狀態下以 60fps 更新時，每一拍（含預備拍）各播一次 click。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", lambda _offset: None)
+
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    click_timestamps: list[float] = []
+    now_box = [0.0]
+
+    def _record_click_ts() -> float:
+        click_timestamps.append(now_box[0])
+        return now_box[0]
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=True,
+        play_music_fn=lambda _: 100.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=_record_click_ts,
+    )
+
+    # 在 TITLE / SONG_SELECT 狀態不會播節拍器 click
+    now_box[0] = 1.0
+    loop.step([_key_event(pygame.K_RETURN)], now=now_box[0])
+    now_box[0] = 10.0
+    loop.step([_key_event(pygame.K_RETURN)], now=now_box[0])
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert click_timestamps == []
+
+    cal = loop.ctx.calibration
+    assert cal is not None
+    expected_clicks = list(cal.click_times)
+    assert len(expected_clicks) == cal.warmup_beats + cal.total_beats
+
+    # 以 60fps 模擬整個校正期間，並在每個正式拍點按 F 完成校正
+    dt = 1.0 / 60.0
+    hit_idx = 0
+    t = 10.0
+    end_t = cal.beat_times[-1] + cal.max_match_window + 0.1
+    while t <= end_t:
+        events: list[pygame.event.Event] = []
+        if hit_idx < len(cal.beat_times) and t >= cal.beat_times[hit_idx]:
+            events.append(_key_event(pygame.K_f))
+            hit_idx += 1
+        now_box[0] = t
+        loop.step(events, now=t)
+        t += dt
+
+    assert loop.ctx.state == GameState.PLAYING
+    assert loop.ctx.audio_offset == pytest.approx(0.0)
+    assert len(click_timestamps) == len(expected_clicks)
+    for actual, expected in zip(click_timestamps, expected_clicks):
+        assert actual >= expected - 1e-9
+        assert actual - expected < dt + 1e-6
+
+    # 進入 PLAYING 後不再播放節拍器 click
+    now_box[0] = 100.5
+    loop.step([], now=now_box[0])
+    assert len(click_timestamps) == len(expected_clicks)
+
+
+def test_default_play_click_skips_safely_when_mixer_uninitialized(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證預設節拍器播放路徑在 mixer 未初始化時安全略過，初始化後可正常播放。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+
+    # 先關閉 mixer，確認不注入 play_click_fn 時也不會報錯且仍回傳 float 時間戳
+    pygame.mixer.quit()
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        play_music_fn=lambda _: 100.0,
+    )
+    loop.start_calibration(now=10.0)
+    assert loop.ctx.calibration is not None
+    loop.step([], now=10.0)
+    assert loop._click_sound is None
+    assert 0 in loop.ctx.calibration.actual_click_times
+    assert isinstance(loop.ctx.calibration.actual_click_times[0], float)
+
+    # 重新初始化 dummy mixer 後，下一拍可正常合成並播放 Sound 並記錄時間戳
+    pygame.mixer.init()
+    loop.step([], now=loop.ctx.calibration.click_times[1])
+    assert isinstance(loop._click_sound, pygame.mixer.Sound)
+    assert 1 in loop.ctx.calibration.actual_click_times
+    assert isinstance(loop.ctx.calibration.actual_click_times[1], float)
+
+
+def test_loop_calibration_delayed_click_produces_zero_offset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證 5b：click 比排定拍點晚 10ms 播出、玩家剛好於實際 click 時間打擊，校正 offset 為 0。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", lambda _offset: None)
+
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    audio_q: queue.Queue[HitEvent] = queue.Queue()
+    now_box = [0.0]
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=audio_q,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=False,
+        play_music_fn=lambda _: 100.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=lambda: now_box[0],
+    )
+    loop.start_calibration(now=10.0)
+    cal = loop.ctx.calibration
+    assert cal is not None
+
+    click_delay = 0.010
+    # 每一拍都在「排定時間 + 10ms」才跑到這一幀播出 click
+    for click_idx, scheduled_t in enumerate(cal.click_times):
+        actual_play_t = scheduled_t + click_delay
+        now_box[0] = actual_play_t
+        loop.step([], now=actual_play_t)
+
+        # 正式拍：模擬玩家剛好在實際 click 時間打擊，音訊分類結果於 50ms 後送達
+        if click_idx >= cal.warmup_beats:
+            audio_q.put(HitEvent(t=actual_play_t, label=SoundLabel.CLAP, conf=0.95))
+            now_box[0] = actual_play_t + 0.050
+            loop.step([], now=actual_play_t + 0.050)
+
+    # 結束校正，audio_offset 應為 0（不是 0.010）
+    end_t = cal.beat_times[-1] + cal.max_match_window + 0.05
+    now_box[0] = end_t
+    loop.step([], now=end_t)
+    assert loop.ctx.state == GameState.PLAYING
+    assert loop.ctx.audio_offset == pytest.approx(0.0)
+
+
+def test_stop_music_called_on_result_calibration_and_quit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證 7：進入 CALIBRATION 前、進入 RESULT 淡出、收到 QUIT 三個時機皆呼叫 stop_music_fn。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", lambda _offset: None)
+
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    stop_calls: list[int] = []
+    now_box = [0.0]
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=True,
+        play_music_fn=lambda _: 100.0,
+        stop_music_fn=lambda fadeout_ms: stop_calls.append(fadeout_ms),
+        play_click_fn=lambda: now_box[0],
+    )
+    loop.running = True
+
+    # TITLE -> SONG_SELECT（尚未呼叫 stop）
+    loop.step([_key_event(pygame.K_RETURN)], now=1.0)
+    assert stop_calls == []
+
+    # 1. SONG_SELECT -> CALIBRATION：應先立即停止殘留音樂（0ms）
+    now_box[0] = 10.0
+    loop.step([_key_event(pygame.K_RETURN)], now=10.0)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert stop_calls == [0]
+
+    # 完成校正 -> PLAYING
+    cal = loop.ctx.calibration
+    assert cal is not None
+    for beat_t in cal.beat_times:
+        now_box[0] = beat_t
+        loop.step([_key_event(pygame.K_f)], now=beat_t)
+    now_box[0] = cal.beat_times[-1] + 0.5
+    loop.step([], now=now_box[0])
+    assert loop.ctx.state == GameState.PLAYING
+    assert stop_calls == [0]
+
+    # 2. 打完最後一顆音符進入 RESULT：應淡出音樂（RESULT_MUSIC_FADEOUT_MS）
+    loop.step([_key_event(pygame.K_f)], now=101.0)
+    assert loop.ctx.state == GameState.PLAYING
+    loop.step([_key_event(pygame.K_j)], now=102.0)
+    assert loop.ctx.state == GameState.RESULT
+    assert stop_calls == [0, RESULT_MUSIC_FADEOUT_MS]
+
+    # 回選歌後再次進入 CALIBRATION：應再次立即停止音樂，避免與節拍器重疊
+    loop.step([_key_event(pygame.K_RETURN)], now=102.2)
+    assert loop.ctx.state == GameState.SONG_SELECT
+    now_box[0] = 102.3
+    loop.step([_key_event(pygame.K_RETURN)], now=102.3)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert stop_calls == [0, RESULT_MUSIC_FADEOUT_MS, 0]
+
+    # 3. 收到 QUIT 事件：應立即停止音樂並結束主迴圈
+    loop.step([pygame.event.Event(pygame.QUIT)], now=103.0)
+    assert loop.running is False
+    assert stop_calls == [0, RESULT_MUSIC_FADEOUT_MS, 0, 0]
+
+
+def test_default_stop_music_safe_with_and_without_mixer() -> None:
+    """驗證預設 stop_music_fn 在 mixer 未初始化與初始化狀態下皆安全運作。"""
+    pygame.mixer.quit()
+    GameLoop._default_stop_music(0)
+    GameLoop._default_stop_music(RESULT_MUSIC_FADEOUT_MS)
+
+    try:
+        pygame.mixer.init()
+        GameLoop._default_stop_music(0)
+        GameLoop._default_stop_music(RESULT_MUSIC_FADEOUT_MS)
+    finally:
+        pygame.mixer.quit()
+
+
+def test_song_select_missing_audio_stays_in_song_select_and_clears_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證 8：音檔不存在時停在 SONG_SELECT 並設定 error_message，換選項或成功開始時清掉。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+
+    missing_chart = _write_test_chart(
+        tmp_path,
+        audio_name="missing_song.ogg",
+        create_audio=False,
+        filename="missing_chart.json",
+    )
+    valid_chart = _write_test_chart(
+        tmp_path,
+        audio_name="valid_song.ogg",
+        create_audio=True,
+        filename="valid_chart.json",
+    )
+    screen = pygame.Surface((1280, 720))
+    stop_calls: list[int] = []
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[missing_chart, valid_chart],
+        music_dir=tmp_path,
+        play_music_fn=lambda _: 100.0,
+        stop_music_fn=lambda ms: stop_calls.append(ms),
+        play_click_fn=lambda: 0.0,
+    )
+
+    # TITLE -> SONG_SELECT
+    loop.step([_key_event(pygame.K_RETURN)], now=1.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+    assert loop.ctx.error_message is None
+
+    # 選到缺音檔的譜面按 Enter -> 留在 SONG_SELECT、不進校正、error_message 寫明缺檔名
+    loop.step([_key_event(pygame.K_RETURN)], now=2.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+    assert loop.ctx.calibration is None
+    assert stop_calls == []
+    assert loop.ctx.error_message is not None
+    assert "missing_song.ogg" in loop.ctx.error_message
+
+    # 切換選項 -> 清掉 error_message
+    loop.step([_key_event(pygame.K_DOWN)], now=3.0)
+    assert loop.ctx.selected_chart_index == 1
+    assert loop.ctx.error_message is None
+
+    # 切回缺檔項目再次觸發錯誤，接著補上音檔後按 Enter 成功開始 -> 清掉 error_message 並進校正
+    loop.step([_key_event(pygame.K_UP)], now=4.0)
+    loop.step([_key_event(pygame.K_RETURN)], now=5.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+    assert loop.ctx.error_message is not None
+
+    (tmp_path / "missing_song.ogg").write_bytes(b"")
+    loop.step([_key_event(pygame.K_RETURN)], now=6.0)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert loop.ctx.error_message is None
+
+
+def test_song_select_malformed_chart_stays_in_song_select(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """驗證 8：譜面格式錯誤（ChartError）時留在 SONG_SELECT 並設定 error_message。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+
+    bad_chart = tmp_path / "broken_chart.json"
+    bad_chart.write_text("{not valid json", encoding="utf-8")
+    screen = pygame.Surface((1280, 720))
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[bad_chart],
+        music_dir=tmp_path,
+        play_music_fn=lambda _: 100.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=lambda: 0.0,
+    )
+
+    loop.step([_key_event(pygame.K_RETURN)], now=1.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+
+    loop.step([_key_event(pygame.K_RETURN)], now=2.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+    assert loop.ctx.calibration is None
+    assert loop.ctx.error_message is not None
+    assert "broken_chart.json" in loop.ctx.error_message
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        pygame.error("Failed loading dummy.ogg"),
+        FileNotFoundError("dummy.ogg not found"),
+        OSError("I/O error"),
+    ],
+)
+def test_start_song_playback_failure_returns_to_song_select(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    exc: Exception,
+) -> None:
+    """驗證 8：start_song 播放失敗（pygame.error / FileNotFoundError / OSError）時退回 SONG_SELECT 並設定 error_message。"""
+    monkeypatch.setattr("tempobeat.game.loop.load_audio_offset", lambda: 0.0)
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", lambda _offset: None)
+
+    chart_path = _write_test_chart(tmp_path)
+    screen = pygame.Surface((1280, 720))
+    now_box = [0.0]
+
+    def _failing_play(_audio_path: Path) -> float:
+        raise exc
+
+    loop = GameLoop(
+        screen=screen,
+        hit_queue=None,
+        chart_paths=[chart_path],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=True,
+        play_music_fn=_failing_play,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=lambda: now_box[0],
+    )
+
+    # 走完選歌 -> 校正 -> 準備開始播歌（模擬校正期間音檔損毀或播放失敗）
+    loop.step([_key_event(pygame.K_RETURN)], now=1.0)
+    now_box[0] = 10.0
+    loop.step([_key_event(pygame.K_RETURN)], now=10.0)
+    assert loop.ctx.state == GameState.CALIBRATION
+
+    cal = loop.ctx.calibration
+    assert cal is not None
+    for beat_t in cal.beat_times:
+        now_box[0] = beat_t
+        loop.step([_key_event(pygame.K_f)], now=beat_t)
+
+    now_box[0] = cal.beat_times[-1] + 0.5
+    loop.step([], now=now_box[0])
+
+    # 播放失敗不得崩潰，必須回到 SONG_SELECT 且填寫 error_message
+    assert loop.ctx.state == GameState.SONG_SELECT
+    assert loop.ctx.timeline is None
+    assert loop.ctx.error_message is not None
+    assert "dummy.ogg" in loop.ctx.error_message

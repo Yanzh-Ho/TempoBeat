@@ -15,6 +15,9 @@ from tempobeat.shared.events import HitEvent, SoundLabel
 # 判定時間窗口（單位：秒，見 DESIGN.md §2.3）
 PERFECT_WINDOW: float = 0.060  # ±60ms 內為 PERFECT
 GOOD_WINDOW: float = 0.120     # ±120ms 內為 GOOD，超過則忽略或 MISS
+# 預留音訊特徵窗口（60–90ms）＋分類推論＋Queue 傳遞延遲的上限（DESIGN.md §3.2），
+# 僅延後 MISS 的宣告時間，不改變 ±60ms / ±120ms 判定窗口本身
+MISS_GRACE: float = 0.150
 FLOAT_EPSILON: float = 1e-9    # 吸收 IEEE 754 浮點數減法誤差（1 奈秒），避免壓線誤判
 
 # 計分常數（見 DESIGN.md §10，由角色 C 決定）
@@ -239,13 +242,23 @@ class JudgeEngine:
             reached_combo_milestone=milestone,
         )
 
-    def update_misses(self, current_song_time: float) -> list[JudgeOutcome]:
-        """檢查所有超過 (note.time + 0.120s) 仍未擊中的音符，標記為 MISS。"""
+    def update_misses(
+        self,
+        current_song_time: float,
+        audio_offset: float = 0.0,
+        miss_grace: float = MISS_GRACE,
+    ) -> list[JudgeOutcome]:
+        """檢查所有超過 (note.time + GOOD_WINDOW) 仍未擊中的音符，標記為 MISS。
+
+        比對基準為 (current_song_time - audio_offset - miss_grace)，
+        與 judge_hit 使用相同的 audio_offset 時間座標，並預留分類＋Queue 延遲（MISS_GRACE）。
+        """
+        effective_time = current_song_time - audio_offset - miss_grace
         missed_outcomes: list[JudgeOutcome] = []
         for idx, note in enumerate(self.notes):
             if self.judged[idx]:
                 continue
-            if current_song_time > note.time + GOOD_WINDOW + FLOAT_EPSILON:
+            if effective_time > note.time + GOOD_WINDOW + FLOAT_EPSILON:
                 self.judged[idx] = True
                 self.tracker.record_judgement(
                     judgement=JudgementType.MISS,

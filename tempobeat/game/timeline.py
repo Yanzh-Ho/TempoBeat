@@ -52,8 +52,13 @@ class ChartTimeline:
 
     def update(self, now: float) -> list[JudgeOutcome]:
         """每幀推進時間軸並結算超時漏掉的 MISS 音符。"""
+        if self.song_start is None:
+            return []
         song_time = self.get_song_time(now)
-        return self.judge_engine.update_misses(song_time)
+        return self.judge_engine.update_misses(
+            song_time,
+            audio_offset=self.audio_offset,
+        )
 
     def get_visible_notes(
         self,

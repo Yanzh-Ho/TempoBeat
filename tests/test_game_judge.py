@@ -8,6 +8,8 @@ from __future__ import annotations
 import pytest
 
 from tempobeat.game.judge import (
+    GOOD_WINDOW,
+    MISS_GRACE,
     JudgeEngine,
     JudgementType,
     TimingOffsetHint,
@@ -114,20 +116,74 @@ def test_closest_note_wins_when_windows_overlap() -> None:
 
 
 def test_auto_miss_after_window_passes() -> None:
-    """驗證歌曲時間超過 note.time + 0.120s 後自動轉為 MISS 並重置 Combo。"""
+    """驗證歌曲時間超過 note.time + GOOD_WINDOW + MISS_GRACE 後自動轉為 MISS 並重置 Combo。"""
     engine = JudgeEngine(_make_notes())
     engine.judge_hit(HitEvent(t=1.0, label=SoundLabel.CLAP, conf=1.0), 0.0, 0.0)
     assert engine.tracker.combo == 1
 
-    assert engine.update_misses(2.120) == []
+    # 剛過 GOOD_WINDOW 但仍在 MISS_GRACE 緩衝內，尚未判 MISS
+    assert engine.update_misses(2.0 + GOOD_WINDOW) == []
+    assert engine.update_misses(2.0 + GOOD_WINDOW + MISS_GRACE) == []
     assert engine.judged[1] is False
 
-    misses = engine.update_misses(2.121)
+    # 超過 GOOD_WINDOW + MISS_GRACE 後正式判 MISS
+    misses = engine.update_misses(2.0 + GOOD_WINDOW + MISS_GRACE + 0.001)
     assert len(misses) == 1
     assert misses[0].judgement == JudgementType.MISS
     assert misses[0].note_index == 1
     assert engine.tracker.combo == 0
     assert engine.tracker.miss_count == 1
+
+
+def test_update_misses_respects_audio_offset() -> None:
+    """驗證 update_misses 與 judge_hit 使用相同的 audio_offset 時間座標。"""
+    # 正向 audio_offset = +80ms（獨立驗證 offset 扣減，將 miss_grace 設為 0）
+    engine_pos = JudgeEngine([Note(time=1.0, label=SoundLabel.CLAP, beat=0.0)])
+    assert engine_pos.update_misses(1.0 + GOOD_WINDOW + 0.080, audio_offset=0.080, miss_grace=0.0) == []
+    assert engine_pos.judged[0] is False
+    misses_pos = engine_pos.update_misses(1.0 + GOOD_WINDOW + 0.081, audio_offset=0.080, miss_grace=0.0)
+    assert len(misses_pos) == 1
+    assert misses_pos[0].judgement == JudgementType.MISS
+
+    # 負向 audio_offset = -50ms
+    engine_neg = JudgeEngine([Note(time=1.0, label=SoundLabel.CLAP, beat=0.0)])
+    assert engine_neg.update_misses(1.0 + GOOD_WINDOW - 0.050, audio_offset=-0.050, miss_grace=0.0) == []
+    misses_neg = engine_neg.update_misses(1.0 + GOOD_WINDOW - 0.049, audio_offset=-0.050, miss_grace=0.0)
+    assert len(misses_neg) == 1
+    assert misses_neg[0].judgement == JudgementType.MISS
+
+
+def test_miss_grace_allows_delayed_hit_without_expanding_window() -> None:
+    """驗證 MISS_GRACE 允許遲到的合法事件命中，但不會放寬 ±120ms 判定窗口本身。"""
+    engine = JudgeEngine(_make_notes())
+
+    # MISS 掃描先跑在 note 0 (1.0s) 的 1.13s（已過 1.12s，但在 grace 內）
+    assert engine.update_misses(1.13) == []
+    assert engine.judged[0] is False
+
+    # 遲到的合法事件（實際打擊在 1.05s）後到，仍應判定為 PERFECT
+    res_delayed = engine.judge_hit(
+        HitEvent(t=1.05, label=SoundLabel.CLAP, conf=0.95),
+        song_start=0.0,
+        audio_offset=0.0,
+    )
+    assert res_delayed.judgement == JudgementType.PERFECT
+    assert res_delayed.note_index == 0
+
+    # note 1 (2.0s) 在 grace 期間收到超過 +120ms 的打擊，仍必須被 IGNORE（窗口不變）
+    assert engine.update_misses(2.15) == []
+    res_too_late = engine.judge_hit(
+        HitEvent(t=2.125, label=SoundLabel.KNOCK, conf=1.0),
+        song_start=0.0,
+        audio_offset=0.0,
+    )
+    assert res_too_late.judgement == JudgementType.IGNORE
+    assert engine.judged[1] is False
+
+    # 超過 MISS_GRACE 後確實判定為 MISS
+    misses = engine.update_misses(2.0 + GOOD_WINDOW + MISS_GRACE + 0.001)
+    assert [m.note_index for m in misses] == [1]
+    assert misses[0].judgement == JudgementType.MISS
 
 
 def test_postgame_statistics_and_combo_milestone() -> None:
