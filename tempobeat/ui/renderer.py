@@ -278,27 +278,6 @@ class TempoBeatRenderer:
             txt_col = WHITE if (selected and accent != KNOCK_COLOR) else INK
             self._draw_text(screen, "▶  開始挑戰" if selected else "方向鍵切換", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
 
-        # 底部快捷鍵與校正提示列
-        self._draw_text(screen, "鍵盤快捷鍵：", self.font_sm, MUTED_INK, 54, 650)
-        f_badge = pygame.Rect(166, 646, 26, 26)
-        self._draw_card(screen, f_badge, CLAP_COLOR, radius=6, shadow=2, border_w=2)
-        self._draw_text(screen, "F", self.font_sm, WHITE, f_badge.centerx, f_badge.centery, center=True)
-        self._draw_text(screen, "機械夾爪（拍手）", self.font_sm, INK, 200, 650)
-
-        j_badge = pygame.Rect(370, 646, 26, 26)
-        self._draw_card(screen, j_badge, KNOCK_COLOR, radius=6, shadow=2, border_w=2)
-        self._draw_text(screen, "J", self.font_sm, INK, j_badge.centerx, j_badge.centery, center=True)
-        self._draw_text(screen, "液壓重壓（敲擊）", self.font_sm, INK, 404, 650)
-
-        self._draw_text(
-            screen,
-            f"目前校正偏移：{ctx.audio_offset * 1000:+.0f} ms   |   [←/→] 切換曲目   [Enter] 開始",
-            self.font_sm,
-            MUTED_INK,
-            720,
-            650,
-        )
-
     # ------------------------------------------------------------------
     # 3. CALIBRATION
     # ------------------------------------------------------------------
