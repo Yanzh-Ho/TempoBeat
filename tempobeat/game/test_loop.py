@@ -103,6 +103,10 @@ def test_full_game_lifecycle_with_keyboard_input(
     loop.step([_key_event(pygame.K_j)], now=102.0)
     assert loop.ctx.last_judgement.judgement == JudgementType.PERFECT
     assert loop.ctx.last_judgement.combo == 2
+    # 最後一顆音符打完後應保留 1.5 秒尾奏與特效時間，不會同一幀立刻跳結算
+    assert loop.ctx.state == GameState.PLAYING
+
+    loop.step([], now=103.5)
     assert loop.ctx.state == GameState.RESULT
 
     # 4. 驗證結算統計數據
@@ -130,13 +134,16 @@ def test_all_miss_game_finishes_safely_without_zero_division(tmp_path: Path) -> 
     loop.start_song(chart_path)
     assert loop.ctx.state == GameState.PLAYING
 
-    # 直接將時間推進到最後一顆音符（2.0s）超時之後（50.0 + 2.2 = 52.2）
+    # 直接將時間推進到最後一顆音符（2.0s）超時之後（50.0 + 2.2 = 52.2），再經過 1.5s 收尾延遲
     loop.step([], now=52.2)
+    assert loop.ctx.state == GameState.PLAYING
+    loop.step([], now=53.7)
     assert loop.ctx.state == GameState.RESULT
     assert loop.ctx.timeline is not None
 
     tracker = loop.ctx.timeline.judge_engine.tracker
     assert tracker.miss_count == 2
+    assert tracker.hp == 3
     assert tracker.combo == 0
     assert tracker.clap_accuracy == 0.0
     assert tracker.knock_accuracy == 0.0

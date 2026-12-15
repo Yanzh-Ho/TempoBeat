@@ -89,6 +89,8 @@ class GameLoop:
             keyboard_mode=start_in_keyboard_mode,
         )
         self.running = False
+        self.finish_delay_sec: float = 1.5
+        self._finish_at: float | None = None
 
     @staticmethod
     def _default_play_music(audio_path: Path) -> float:
@@ -130,6 +132,7 @@ class GameLoop:
         timeline.start(song_start)
         self.ctx.timeline = timeline
         self.ctx.last_judgement = None
+        self._finish_at = None
         self.ctx.state = GameState.PLAYING
 
     def step(self, pygame_events: list[pygame.event.Event], now: float | None = None) -> None:
@@ -188,8 +191,21 @@ class GameLoop:
                 misses = tl.update(current_time)
                 if misses:
                     self.ctx.last_judgement = misses[-1]
-                if tl.judge_engine.is_finished:
+                if tl.judge_engine.tracker.is_dead:
+                    try:
+                        pygame.mixer.music.stop()
+                    except pygame.error:
+                        pass
                     self.ctx.state = GameState.RESULT
+                elif tl.judge_engine.is_finished:
+                    if self._finish_at is None:
+                        self._finish_at = current_time + self.finish_delay_sec
+                    if current_time >= self._finish_at:
+                        try:
+                            pygame.mixer.music.stop()
+                        except pygame.error:
+                            pass
+                        self.ctx.state = GameState.RESULT
 
         elif self.ctx.state == GameState.RESULT:
             for ev in pygame_events:

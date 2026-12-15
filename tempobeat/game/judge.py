@@ -68,6 +68,9 @@ class ScoreTracker:
     knock_total: int = 0
     knock_hits: int = 0
 
+    max_hp: int = 5
+    hp: int = 5
+
     hit_deltas: list[float] = field(default_factory=list)
 
     def record_judgement(
@@ -119,13 +122,19 @@ class ScoreTracker:
             )
             return score_added, reached_milestone
 
-        # WRONG 或 MISS：Combo 歸零
+        # WRONG 或 MISS：Combo 歸零並扣 1 條命
         self.combo = 0
+        self.hp = max(0, self.hp - 1)
         if judgement == JudgementType.WRONG:
             self.wrong_count += 1
         elif judgement == JudgementType.MISS:
             self.miss_count += 1
         return 0, False
+
+    @property
+    def is_dead(self) -> bool:
+        """血量歸零時回傳 True。"""
+        return self.hp <= 0
 
     @property
     def clap_accuracy(self) -> float:
