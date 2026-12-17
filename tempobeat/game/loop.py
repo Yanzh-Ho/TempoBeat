@@ -23,7 +23,7 @@ from tempobeat.game.judge import JudgeOutcome
 from tempobeat.game.keyboard_input import KeyboardInputHandler
 from tempobeat.game.timeline import ChartTimeline
 from tempobeat.shared.chart import Chart, load_chart
-from tempobeat.shared.events import HitEvent
+from tempobeat.shared.events import HitEvent, SoundLabel
 
 
 class GameState(str, Enum):
@@ -92,6 +92,9 @@ class GameLoop:
         self.running = False
         self.finish_delay_sec: float = 1.5
         self._finish_at: float | None = None
+        self._result_entered_at: float | None = None
+        self._pending_knock_at: float | None = None
+        self.double_knock_window_sec: float = 0.42
 
     @staticmethod
     def _default_play_music(audio_path: Path) -> float:
@@ -151,25 +154,70 @@ class GameLoop:
             self.ctx.last_detection = hit_events[-1]
 
         if self.ctx.state == GameState.TITLE:
+            for hit in hit_events:
+                if hit.label == SoundLabel.KNOCK:
+                    if (
+                        self._pending_knock_at is not None
+                        and (hit.t - self._pending_knock_at) <= self.double_knock_window_sec
+                    ):
+                        self._pending_knock_at = None
+                        self.ctx.state = GameState.SONG_SELECT
+                        return
+                    self._pending_knock_at = hit.t
             for ev in pygame_events:
                 if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    self._pending_knock_at = None
                     self.ctx.state = GameState.SONG_SELECT
 
         elif self.ctx.state == GameState.SONG_SELECT:
-            for ev in pygame_events:
-                if ev.type != pygame.KEYDOWN:
-                    continue
-                if ev.key in (pygame.K_UP, pygame.K_LEFT) and self.ctx.available_charts:
+            confirmed = False
+            if self.ctx.available_charts:
+                for hit in hit_events:
+                    if hit.label == SoundLabel.CLAP:
+                        self._pending_knock_at = None
+                        self.ctx.selected_chart_index = (
+                            self.ctx.selected_chart_index + 1
+                        ) % len(self.ctx.available_charts)
+                    elif hit.label == SoundLabel.KNOCK:
+                        if (
+                            self._pending_knock_at is not None
+                            and (hit.t - self._pending_knock_at) <= self.double_knock_window_sec
+                        ):
+                            self._pending_knock_at = None
+                            confirmed = True
+                            break
+                        self._pending_knock_at = hit.t
+
+                if (
+                    not confirmed
+                    and self._pending_knock_at is not None
+                    and (current_time - self._pending_knock_at) >= self.double_knock_window_sec
+                ):
+                    self._pending_knock_at = None
                     self.ctx.selected_chart_index = (
                         self.ctx.selected_chart_index - 1
                     ) % len(self.ctx.available_charts)
-                elif ev.key in (pygame.K_DOWN, pygame.K_RIGHT) and self.ctx.available_charts:
-                    self.ctx.selected_chart_index = (
-                        self.ctx.selected_chart_index + 1
-                    ) % len(self.ctx.available_charts)
-                elif ev.key in (pygame.K_RETURN, pygame.K_SPACE) and self.ctx.available_charts:
-                    # 每次選歌開始前固定進入延遲校正（DESIGN.md §2.5）
-                    self.start_calibration(current_time)
+
+            if confirmed:
+                self.start_calibration(current_time)
+            else:
+                for ev in pygame_events:
+                    if ev.type != pygame.KEYDOWN:
+                        continue
+                    if ev.key in (pygame.K_UP, pygame.K_LEFT) and self.ctx.available_charts:
+                        self._pending_knock_at = None
+                        self.ctx.selected_chart_index = (
+                            self.ctx.selected_chart_index - 1
+                        ) % len(self.ctx.available_charts)
+                    elif ev.key in (pygame.K_DOWN, pygame.K_RIGHT) and self.ctx.available_charts:
+                        self._pending_knock_at = None
+                        self.ctx.selected_chart_index = (
+                            self.ctx.selected_chart_index + 1
+                        ) % len(self.ctx.available_charts)
+                    elif ev.key in (pygame.K_RETURN, pygame.K_SPACE) and self.ctx.available_charts:
+                        self._pending_knock_at = None
+                        # 每次選歌開始前固定進入延遲校正（DESIGN.md §2.5）
+                        self.start_calibration(current_time)
 
         elif self.ctx.state == GameState.CALIBRATION:
             cal = self.ctx.calibration
@@ -192,13 +240,7 @@ class GameLoop:
                 misses = tl.update(current_time)
                 if misses:
                     self.ctx.last_judgement = misses[-1]
-                if tl.judge_engine.tracker.is_dead:
-                    try:
-                        pygame.mixer.music.stop()
-                    except pygame.error:
-                        pass
-                    self.ctx.state = GameState.RESULT
-                elif tl.judge_engine.is_finished:
+                if tl.judge_engine.is_finished:
                     if self._finish_at is None:
                         self._finish_at = current_time + self.finish_delay_sec
                     if current_time >= self._finish_at:
@@ -206,11 +248,30 @@ class GameLoop:
                             pygame.mixer.music.stop()
                         except pygame.error:
                             pass
+                        self._pending_knock_at = None
+                        self._result_entered_at = current_time
                         self.ctx.state = GameState.RESULT
 
         elif self.ctx.state == GameState.RESULT:
+            can_leave = (
+                self._result_entered_at is None
+                or (current_time - self._result_entered_at) >= 1.0
+            )
+            if not can_leave:
+                return
+            for hit in hit_events:
+                if hit.label == SoundLabel.KNOCK:
+                    if (
+                        self._pending_knock_at is not None
+                        and (hit.t - self._pending_knock_at) <= self.double_knock_window_sec
+                    ):
+                        self._pending_knock_at = None
+                        self.ctx.state = GameState.SONG_SELECT
+                        return
+                    self._pending_knock_at = hit.t
             for ev in pygame_events:
                 if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    self._pending_knock_at = None
                     self.ctx.state = GameState.SONG_SELECT
 
     def run(self) -> None:

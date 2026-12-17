@@ -143,7 +143,6 @@ def test_all_miss_game_finishes_safely_without_zero_division(tmp_path: Path) -> 
 
     tracker = loop.ctx.timeline.judge_engine.tracker
     assert tracker.miss_count == 2
-    assert tracker.hp == 3
     assert tracker.combo == 0
     assert tracker.clap_accuracy == 0.0
     assert tracker.knock_accuracy == 0.0

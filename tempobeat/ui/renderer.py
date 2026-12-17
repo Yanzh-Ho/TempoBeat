@@ -219,8 +219,8 @@ class TempoBeatRenderer:
         for rx, ry in ((plate.x + 5, plate.y + 5), (plate.right - 6, plate.y + 5), (plate.x + 5, plate.bottom - 6), (plate.right - 6, plate.bottom - 6)):
             pygame.draw.circle(screen, (155, 165, 185), (rx, ry), 2)
 
-        self._draw_text(screen, "節拍器特工", self.font_xl, TEXT_PRIMARY, 54, 70)
-        self._draw_text(screen, "選好難度按 Enter / Space 開始（3-2-1 倒數）", self.font_sm, MUTED_INK, 315, 94)
+        self._draw_text(screen, "TempoBeat", self.font_xl, TEXT_PRIMARY, 54, 70)
+        self._draw_text(screen, "拍手往右 • 拍桌往左 • 拍桌兩下確認", self.font_sm, MUTED_INK, 315, 94)
 
         charts = ctx.available_charts
         if not charts:
@@ -239,10 +239,10 @@ class TempoBeatRenderer:
         start_x = (SCREEN_WIDTH - total_w) // 2
 
         diff_meta = {
-            "happy birthday": ("EASY", "簡單", 1, KNOCK_COLOR, "基礎節拍入門挑戰"),
-            "attention": ("NORMAL", "一般", 2, CLAP_COLOR, "乾淨鼓點與貝斯律動"),
-            "apt.": ("HARD", "困難", 3, (168, 85, 247), "高速切分副歌連段"),
-            "inmu king": ("EXTREME", "非常困難", 4, WRONG_COLOR, "完整長曲魔王連打"),
+            "happy birthday": ("EASY", "生日快樂歌-入門", 1, KNOCK_COLOR, "基礎節拍入門挑戰"),
+            "attention": ("NORMAL", "Attention", 2, CLAP_COLOR, "乾淨鼓點與貝斯律動"),
+            "apt.": ("HARD", "APT.", 3, (168, 85, 247), "高速切分副歌連段"),
+            "inmu king": ("EXTREME", "INMU KING", 4, WRONG_COLOR, "完整長曲魔王連打"),
         }
         fallback_tiers = [
             ("EASY", "簡單", 1, KNOCK_COLOR, "基礎節拍挑戰"),
@@ -268,28 +268,24 @@ class TempoBeatRenderer:
             pygame.draw.rect(screen, accent, strip, border_radius=5)
             pygame.draw.rect(screen, INK, strip, width=2, border_radius=5)
 
-            badge = pygame.Rect(rect.centerx - 58, rect.y + 38, 116, 26)
-            pygame.draw.rect(screen, INK, badge, border_radius=13)
-            self._draw_text(screen, diff_sub, self.font_sm, accent, badge.centerx, badge.centery, center=True)
-
             icon = self.sprites.clap_note if idx % 2 == 0 else self.sprites.knock_note
-            screen.blit(pygame.transform.smoothscale(icon, (48, 48)), (rect.centerx - 24, rect.y + 74))
+            screen.blit(pygame.transform.smoothscale(icon, (56, 56)), (rect.centerx - 28, rect.y + 52))
 
             bpm_txt = f"節奏速度：{int(round(chart.bpm))} BPM" if chart else "-- BPM"
             meta_txt = f"共 {len(chart.notes)} 顆節拍零件" if chart else "--"
 
-            self._draw_text(screen, diff_label, self.font_lg, TEXT_PRIMARY, rect.centerx, rect.y + 148, center=True)
-            self._draw_text(screen, "★" * stars + "☆" * (4 - stars), self.font_md, KNOCK_COLOR, rect.centerx, rect.y + 188, center=True)
+            title_font = self.font_md if len(diff_label) > 7 else self.font_lg
+            self._draw_text(screen, diff_label, title_font, TEXT_PRIMARY, rect.centerx, rect.y + 138, center=True)
 
-            pygame.draw.line(screen, LANE_DIVIDER, (rect.x + 22, rect.y + 216), (rect.right - 22, rect.y + 216), 2)
-            self._draw_text(screen, bpm_txt, self.font_md, TEXT_PRIMARY, rect.centerx, rect.y + 246, center=True)
-            self._draw_text(screen, desc_txt, self.font_sm, accent, rect.centerx, rect.y + 278, center=True)
-            self._draw_text(screen, meta_txt, self.font_sm, MUTED_INK, rect.centerx, rect.y + 306, center=True)
+            pygame.draw.line(screen, LANE_DIVIDER, (rect.x + 22, rect.y + 190), (rect.right - 22, rect.y + 190), 2)
+            self._draw_text(screen, bpm_txt, self.font_md, TEXT_PRIMARY, rect.centerx, rect.y + 224, center=True)
+            self._draw_text(screen, desc_txt, self.font_sm, accent, rect.centerx, rect.y + 260, center=True)
+            self._draw_text(screen, meta_txt, self.font_sm, MUTED_INK, rect.centerx, rect.y + 290, center=True)
 
             btn = pygame.Rect(rect.x + 28, rect.bottom - 68, rect.w - 56, 46)
             self._draw_card(screen, btn, accent if selected else TRACK_BG, radius=12, shadow=3, border_w=2)
             txt_col = INK if (selected and accent == KNOCK_COLOR) else TEXT_PRIMARY
-            self._draw_text(screen, "▶  開始挑戰" if selected else "方向鍵切換", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
+            self._draw_text(screen, "▶  拍桌兩下開始" if selected else "拍手→ / ←拍桌", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
 
     # ------------------------------------------------------------------
     # 3. CALIBRATION
@@ -404,29 +400,16 @@ class TempoBeatRenderer:
         else:
             screen.blit(self.sprites.bg_plain, (0, 0))
 
-        # Top HUD: HP (5 lives), Score, Combo, Mascot (industrial dark steel gauges)
+        # Top HUD: Score, Combo, Mascot (HP removed — score-only mode)
         tracker = tl.judge_engine.tracker
-        hp_col = PERFECT_COLOR if tracker.hp >= 4 else (KNOCK_COLOR if tracker.hp >= 2 else WRONG_COLOR)
-        hp_box = pygame.Rect(28, 24, 270, 82)
-        self._draw_card(screen, hp_box, (88, 36, 40) if now < self._miss_flash_until else PANEL_BG, radius=14, shadow=4)
-        self._draw_rivets(screen, hp_box, offset=8)
-        self._draw_text(screen, f"生命 HP  {tracker.hp}/{tracker.max_hp}", self.font_sm, TEXT_PRIMARY, 46, 34)
-        for seg in range(tracker.max_hp):
-            seg_r = pygame.Rect(46 + seg * 46, 64, 40, 24)
-            if seg < tracker.hp:
-                pygame.draw.rect(screen, hp_col, seg_r, border_radius=6)
-            else:
-                pygame.draw.rect(screen, TRACK_BG, seg_r, border_radius=6)
-            pygame.draw.rect(screen, INK, seg_r, width=2, border_radius=6)
-
-        hud_left = pygame.Rect(316, 24, 250, 82)
+        hud_left = pygame.Rect(TRACK_LEFT, 24, 290, 82)
         self._draw_card(screen, hud_left, PANEL_BG, radius=14, shadow=4)
         self._draw_rivets(screen, hud_left, offset=8)
-        self._draw_text(screen, "SCORE", self.font_sm, MUTED_INK, 336, 34)
-        self._draw_text(screen, f"{tracker.score:,}", self.font_lg, TEXT_PRIMARY, 336, 58)
+        self._draw_text(screen, "SCORE", self.font_sm, MUTED_INK, TRACK_LEFT + 22, 34)
+        self._draw_text(screen, f"{tracker.score:,}", self.font_lg, TEXT_PRIMARY, TRACK_LEFT + 22, 58)
 
         combo_scale = 1.18 if now < self._combo_pulse_until else 1.0
-        hud_mid = pygame.Rect(584, 24, 190, 82)
+        hud_mid = pygame.Rect(TRACK_LEFT + 312, 24, 210, 82)
         self._draw_card(screen, hud_mid, PANEL_BG, radius=14, shadow=4)
         self._draw_rivets(screen, hud_mid, offset=8)
         self._draw_text(screen, "COMBO", self.font_sm, MUTED_INK, hud_mid.centerx, 40, center=True)
@@ -437,7 +420,7 @@ class TempoBeatRenderer:
             combo_surf = pygame.transform.smoothscale(combo_surf, (int(cw * combo_scale), int(ch * combo_scale)))
         screen.blit(combo_surf, combo_surf.get_rect(center=(hud_mid.centerx, 76)))
 
-        draw_mascot(screen, 845, 64, now, CLAP_COLOR, bpm=tl.chart.bpm, mood=self._mascot_mood, scale=0.88)
+        draw_mascot(screen, TRACK_LEFT + 605, 64, now, CLAP_COLOR, bpm=tl.chart.bpm, mood=self._mascot_mood, scale=0.88)
 
         # Overhead factory steel gantry beam for the robotic claw
         gantry = pygame.Rect(TRACK_LEFT, 134, TRACK_WIDTH, 16)
@@ -588,30 +571,7 @@ class TempoBeatRenderer:
             self._draw_text(screen, f"準備倒數  {cd_num}", self.font_lg, INK, cd_box.centerx, cd_box.centery - 10, center=True)
             self._draw_text(screen, "雙手就位：準備拍手 / 拍桌", self.font_sm, INK, cd_box.centerx, cd_box.centery + 24, center=True)
 
-        # Detection indicator beside the judge line (shows CLAP / KNOCK / REJECT)
-        det_box = pygame.Rect(TRACK_LEFT, 545, 340, 56)
-        self._draw_card(screen, det_box, PANEL_BG, radius=14, shadow=4)
-        if ctx.last_detection is not None:
-            ev = ctx.last_detection
-            if ev.label == SoundLabel.CLAP:
-                dcol = CLAP_COLOR
-            elif ev.label == SoundLabel.KNOCK:
-                dcol = KNOCK_COLOR
-            else:
-                dcol = REJECT_COLOR
-            pygame.draw.circle(screen, dcol, (det_box.x + 26, det_box.centery), 10)
-            self._draw_text(
-                screen,
-                f"偵測：{ev.label.value.upper()}  {ev.conf:.2f}",
-                self.font_md,
-                INK if ev.label != SoundLabel.REJECT else REJECT_COLOR,
-                det_box.x + 48,
-                det_box.y + 15,
-            )
-        else:
-            self._draw_text(screen, "偵測指示器：等待輸入...", self.font_md, MUTED_INK, det_box.x + 22, det_box.y + 15)
-
-        # Bottom offset & song progress bar
+        # Bottom full-width song progress bar (detection box removed)
         judged_cnt = sum(tl.judge_engine.judged)
         total_cnt = max(1, len(tl.chart.notes))
         prog_ratio = judged_cnt / total_cnt
@@ -620,10 +580,10 @@ class TempoBeatRenderer:
             f"進度：{judged_cnt} / {total_cnt} 顆 ({int(prog_ratio * 100)}%)   |   offset: {ctx.audio_offset * 1000:+.0f} ms",
             self.font_sm,
             MUTED_INK,
-            515,
+            TRACK_LEFT,
             548,
         )
-        pbar_bg = pygame.Rect(515, 578, 715, 20)
+        pbar_bg = pygame.Rect(TRACK_LEFT, 578, TRACK_WIDTH, 22)
         pygame.draw.rect(screen, TRACK_BG, pbar_bg, border_radius=10)
         if prog_ratio > 0:
             pbar_fill = pygame.Rect(pbar_bg.x, pbar_bg.y, max(12, int(pbar_bg.w * prog_ratio)), pbar_bg.h)
@@ -649,13 +609,13 @@ class TempoBeatRenderer:
         self._draw_card(screen, card, PANEL_BG, radius=24, shadow=8)
         self._draw_rivets(screen, card, offset=16)
 
-        status_title = "挑戰失敗（生命歸零）" if tr.is_dead else "工廠作業完成 — 過關結算"
-        title_col = WRONG_COLOR if tr.is_dead else TEXT_PRIMARY
-        self._draw_text(screen, status_title, self.font_lg, title_col, 640, 134, center=True)
-
         total_judged = tr.perfect_count + tr.good_count + tr.wrong_count + tr.miss_count
         hit_rate = (tr.perfect_count + tr.good_count) / max(1, total_judged)
-        if tr.is_dead or hit_rate < 0.50:
+        status_title = "作業待加強 — 結算報告" if hit_rate < 0.50 else "工廠作業完成 — 過關結算"
+        title_col = WRONG_COLOR if hit_rate < 0.50 else TEXT_PRIMARY
+        self._draw_text(screen, status_title, self.font_lg, title_col, 640, 134, center=True)
+
+        if hit_rate < 0.50:
             res_sprite = self.sprites.mascot_cry
             res_pos = (290, 244)
         elif hit_rate >= 0.80:
@@ -674,9 +634,9 @@ class TempoBeatRenderer:
                 290,
                 235,
                 now,
-                WRONG_COLOR if tr.is_dead else PERFECT_COLOR,
+                WRONG_COLOR if hit_rate < 0.50 else PERFECT_COLOR,
                 bpm=tl.chart.bpm,
-                mood="miss" if tr.is_dead else "happy",
+                mood="miss" if hit_rate < 0.50 else "happy",
                 scale=1.2,
             )
 
