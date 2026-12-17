@@ -8,7 +8,7 @@
 
 - **`person`**：錄音者代號，小寫英文字母開頭、僅含小寫英數字（例如 `p1`–`p5`，開錄前由 B 分配固定代號，供留一人驗證使用）。沒有特定打擊者的錄音（喇叭純音樂）一律用 `team`，留一人驗證時這類資料永遠放在訓練集。
 - **`label`**：`clap`、`knock` 或 `reject`。
-- **`kind`**：細分類（小寫英數字、字母開頭），`reject` **必填**；建議值：`speech`、`laugh`、`cough`、`keyboard`、`mouse`、`bump`、`music`。
+- **`kind`**：細分類（小寫英數字、字母開頭），`reject` **必填**；建議值：`speech`、`laugh`、`cough`、`keyboard`、`mouse`、`bump`、`music`、`mixed`（以上幾種混在同一段）。
 - **`session`**：兩位數以上自動遞增編號（`01`、`02`…）；有 `kind` 時格式為 `{kind}-{NN}`。
 
 範例：`data/raw/p1_clap_01.wav`、`data/raw/p1_reject_speech-01.wav`

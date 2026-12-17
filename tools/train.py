@@ -3,6 +3,10 @@
     python tools/segment.py      # first: data/raw -> data/segments
     python tools/train.py        # evaluate RF and SVM, save the chosen model
 
+    # Data recorded with different mics goes in separate folders; train on one:
+    python tools/segment.py --raw-dir data/raw_laptop --out-dir data/segments_laptop
+    python tools/train.py --segments-dir data/segments_laptop
+
 Evaluation never mixes one recording's hits between train and test (hits in
 one take are near-duplicates, so a random split looks far better than the
 model is):
@@ -152,7 +156,7 @@ def time_inference(model, data: Dataset, normalize: bool, post_onset_s: float, n
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="訓練並評估打擊分類器")
-    parser.add_argument("--segments-dir", type=Path, default=SEGMENTS_DIR)
+    parser.add_argument("--segments-dir", type=Path, default=SEGMENTS_DIR, help=f"要訓練的片段資料夾（預設 {SEGMENTS_DIR}）")
     parser.add_argument("--model", choices=["rf", "svm", "best"], default="best", help="要存的模型（預設：評估最好的）")
     parser.add_argument("--model-out", type=Path, default=MODEL_PATH)
     parser.add_argument("--no-normalize", action="store_true", help="不做音量正規化（只用來比較）")
