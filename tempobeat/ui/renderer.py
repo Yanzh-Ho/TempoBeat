@@ -14,7 +14,13 @@ from tempobeat.game.judge import (
     JudgeOutcome,
     TimingOffsetHint,
 )
-from tempobeat.game.loop import GameContext, GameState
+from tempobeat.game.loop import (
+    STAR_POP_START_SEC,
+    STAR_POP_STEP_SEC,
+    GameContext,
+    GameState,
+    compute_result_stars,
+)
 from tempobeat.shared.chart import Chart, load_chart
 from tempobeat.shared.events import HitEvent, SoundLabel
 from tempobeat.ui.sprites import SpriteBank, draw_mascot
@@ -152,8 +158,12 @@ class TempoBeatRenderer:
         now = time.monotonic()
         if ctx.state == GameState.TITLE:
             self._render_title(screen, ctx, now)
+        elif ctx.state == GameState.AUTH:
+            self._render_auth(screen, ctx, now)
         elif ctx.state == GameState.SONG_SELECT:
             self._render_song_select(screen, ctx, now)
+        elif ctx.state == GameState.LEADERBOARD:
+            self._render_leaderboard(screen, ctx, now)
         elif ctx.state == GameState.CALIBRATION:
             self._render_calibration(screen, ctx, now)
         elif ctx.state == GameState.PLAYING:
@@ -200,6 +210,94 @@ class TempoBeatRenderer:
         self._draw_card(screen, start_btn, btn_col, radius=14, shadow=4, border_w=3)
         self._draw_text(screen, "按 Enter 或 Space 開始選歌", self.font_md, WHITE, start_btn.centerx, start_btn.centery, center=True)
 
+        # ------------------------------------------------------------------
+    # 1B. AUTH (LOGIN / REGISTER)
+    # ------------------------------------------------------------------
+    def _render_auth(self, screen: pygame.Surface, ctx: GameContext, now: float) -> None:
+        screen.blit(self.sprites.bg_plain, (0, 0))
+        card = pygame.Rect(370, 90, 540, 510)
+        self._draw_card(screen, card, PANEL_BG, radius=22, shadow=8, border_w=3)
+        self._draw_rivets(screen, card, offset=14)
+
+        self._draw_text(screen, "TempoBeat 產線通行證", self.font_lg, TEXT_PRIMARY, card.centerx, 134, center=True)
+
+        is_login = ctx.auth_mode != "register"
+        login_tab = pygame.Rect(430, 178, 200, 44)
+        reg_tab = pygame.Rect(650, 178, 200, 44)
+        self._draw_card(screen, login_tab, CLAP_COLOR if is_login else TRACK_BG, radius=10, shadow=2, border_w=2)
+        self._draw_text(screen, "登入 LOGIN", self.font_md, WHITE if is_login else MUTED_INK, login_tab.centerx, login_tab.centery, center=True)
+        self._draw_card(screen, reg_tab, KNOCK_COLOR if not is_login else TRACK_BG, radius=10, shadow=2, border_w=2)
+        self._draw_text(screen, "註冊 REGISTER", self.font_md, INK if not is_login else MUTED_INK, reg_tab.centerx, reg_tab.centery, center=True)
+
+        blink = "_" if int(now * 2) % 2 == 0 else ""
+
+        self._draw_text(screen, "帳號 Username", self.font_sm, MUTED_INK, 430, 242)
+        u_box = pygame.Rect(430, 268, 420, 48)
+        self._draw_card(screen, u_box, CARD_ALT if ctx.auth_focus == "username" else TRACK_BG, radius=10, shadow=2, border_w=3 if ctx.auth_focus == "username" else 2)
+        if ctx.auth_focus == "username":
+            pygame.draw.rect(screen, CLAP_COLOR, u_box, width=3, border_radius=10)
+        u_disp = ctx.auth_username + (blink if ctx.auth_focus == "username" else "")
+        self._draw_text(screen, u_disp or ("請輸入帳號..." if ctx.auth_focus != "username" else blink), self.font_md, TEXT_PRIMARY if ctx.auth_username else MUTED_INK, u_box.x + 16, u_box.y + 11)
+
+        self._draw_text(screen, "密碼 Password", self.font_sm, MUTED_INK, 430, 332)
+        p_box = pygame.Rect(430, 358, 420, 48)
+        self._draw_card(screen, p_box, CARD_ALT if ctx.auth_focus == "password" else TRACK_BG, radius=10, shadow=2, border_w=3 if ctx.auth_focus == "password" else 2)
+        if ctx.auth_focus == "password":
+            pygame.draw.rect(screen, CLAP_COLOR, p_box, width=3, border_radius=10)
+        masked = "•" * len(ctx.auth_password) + (blink if ctx.auth_focus == "password" else "")
+        self._draw_text(screen, masked or ("請輸入密碼（至少 3 碼）" if ctx.auth_focus != "password" else blink), self.font_md, TEXT_PRIMARY if ctx.auth_password else MUTED_INK, p_box.x + 16, p_box.y + 11)
+
+        sub_btn = pygame.Rect(430, 444, 240, 50)
+        self._draw_card(screen, sub_btn, PERFECT_COLOR, radius=12, shadow=3, border_w=2)
+        self._draw_text(screen, "確認登入 [Enter]" if is_login else "確認註冊 [Enter]", self.font_md, INK, sub_btn.centerx, sub_btn.centery, center=True)
+
+        guest_btn = pygame.Rect(690, 444, 160, 50)
+        self._draw_card(screen, guest_btn, TRACK_BG, radius=12, shadow=3, border_w=2)
+        self._draw_text(screen, "訪客遊玩 [Esc]", self.font_sm, MUTED_INK, guest_btn.centerx, guest_btn.centery, center=True)
+
+        if ctx.auth_message:
+            msg_col = PERFECT_COLOR if ctx.auth_message_ok else WRONG_COLOR
+            self._draw_text(screen, ctx.auth_message, self.font_sm, msg_col, card.centerx, 522, center=True)
+        self._draw_text(screen, "Tab 切換欄位 • F1 切換登入/註冊", self.font_sm, MUTED_INK, card.centerx, 560, center=True)
+
+    # ------------------------------------------------------------------
+    # 2B. LEADERBOARD
+    # ------------------------------------------------------------------
+    def _render_leaderboard(self, screen: pygame.Surface, ctx: GameContext, now: float) -> None:
+        screen.blit(self.sprites.bg_plain, (0, 0))
+        card = pygame.Rect(190, 66, 900, 592)
+        self._draw_card(screen, card, PANEL_BG, radius=24, shadow=8, border_w=3)
+        self._draw_rivets(screen, card, offset=16)
+
+        title_display = "生日快樂歌-入門" if ctx.leaderboard_title.strip().lower() == "happy birthday" else (ctx.leaderboard_title or "排行榜")
+        self._draw_text(screen, f"工廠排行榜 — {title_display}", self.font_lg, KNOCK_COLOR, 640, 114, center=True)
+        self._draw_text(screen, "拍手 / → 下一首   •   拍桌 / ← 上一首", self.font_sm, MUTED_INK, 640, 152, center=True)
+
+        entries = ctx.leaderboard_entries
+        if not entries:
+            empty = pygame.Rect(270, 230, 740, 260)
+            self._draw_card(screen, empty, TRACK_BG, radius=16, shadow=3, border_w=2)
+            self._draw_text(screen, "目前還沒有這首歌的排行紀錄", self.font_md, TEXT_PRIMARY, empty.centerx, empty.centery - 16, center=True)
+            self._draw_text(screen, "登入帳號並完成歌曲即可登上排行榜！", self.font_sm, MUTED_INK, empty.centerx, empty.centery + 22, center=True)
+        else:
+            rank_cols = [KNOCK_COLOR, (206, 214, 228), (218, 146, 86), TEXT_PRIMARY, MUTED_INK]
+            for idx, entry in enumerate(entries[:5]):
+                ry = 192 + idx * 74
+                row = pygame.Rect(240, ry, 800, 62)
+                is_me = ctx.current_user is not None and entry.username.lower() == ctx.current_user.lower()
+                self._draw_card(screen, row, CARD_ALT if is_me else TRACK_BG, radius=12, shadow=3, border_w=2)
+                rcol = rank_cols[min(idx, len(rank_cols) - 1)]
+                self._draw_text(screen, f"#{idx + 1}", self.font_lg, rcol, row.x + 26, row.centery - 18)
+                self._draw_text(screen, entry.username, self.font_md, TEXT_PRIMARY, row.x + 100, row.centery - 13)
+                stars_txt = "★" * entry.stars + "☆" * max(0, 3 - entry.stars)
+                self._draw_text(screen, stars_txt, self.font_md, KNOCK_COLOR, row.x + 360, row.centery - 13)
+                self._draw_text(screen, f"{entry.hit_rate * 100:.1f}%", self.font_sm, PERFECT_COLOR, row.x + 490, row.centery - 10)
+                self._draw_text(screen, f"{entry.score:,}", self.font_lg, CLAP_LIGHT, row.right - 26 - self.font_lg.size(f"{entry.score:,}")[0], row.centery - 18)
+
+        back_btn = pygame.Rect(540, 588, 200, 46)
+        self._draw_card(screen, back_btn, CLAP_COLOR, radius=12, shadow=3, border_w=2)
+        self._draw_text(screen, "返回 [Esc / L]", self.font_md, WHITE, back_btn.centerx, back_btn.centery, center=True)
+
     # ------------------------------------------------------------------
     # 2. SONG_SELECT
     # ------------------------------------------------------------------
@@ -221,6 +319,15 @@ class TempoBeatRenderer:
 
         self._draw_text(screen, "TempoBeat", self.font_xl, TEXT_PRIMARY, 54, 70)
         self._draw_text(screen, "拍手往右 • 拍桌往左 • 拍桌兩下確認", self.font_sm, MUTED_INK, 315, 94)
+
+        user_label = f"玩家：{ctx.current_user}" if ctx.current_user else "訪客模式"
+        acc_btn = pygame.Rect(740, 28, 188, 42)
+        self._draw_card(screen, acc_btn, PANEL_BG, radius=10, shadow=3, border_w=2)
+        self._draw_text(screen, f"{user_label} [A]", self.font_sm, TEXT_PRIMARY if ctx.current_user else MUTED_INK, acc_btn.centerx, acc_btn.centery, center=True)
+
+        lb_btn = pygame.Rect(940, 28, 155, 42)
+        self._draw_card(screen, lb_btn, KNOCK_COLOR, radius=10, shadow=3, border_w=2)
+        self._draw_text(screen, "排行榜 [L]", self.font_sm, INK, lb_btn.centerx, lb_btn.centery, center=True)
 
         charts = ctx.available_charts
         if not charts:
@@ -391,8 +498,9 @@ class TempoBeatRenderer:
         if now > self._mascot_mood_until:
             self._mascot_mood = "idle"
 
-        # Subtle background pulse on beat (cheap solid fill)
-        song_t = tl.get_song_time(now)
+        # Subtle background pulse on beat (freeze time when paused)
+        render_now = ctx.paused_at if (ctx.paused and ctx.paused_at is not None) else now
+        song_t = tl.get_song_time(render_now)
         beat_sec = 60.0 / max(1.0, tl.chart.bpm)
         beat_phase = (song_t / beat_sec) % 1.0
         if beat_phase < 0.16:
@@ -421,6 +529,19 @@ class TempoBeatRenderer:
         screen.blit(combo_surf, combo_surf.get_rect(center=(hud_mid.centerx, 76)))
 
         draw_mascot(screen, TRACK_LEFT + 605, 64, now, CLAP_COLOR, bpm=tl.chart.bpm, mood=self._mascot_mood, scale=0.88)
+
+        # Top-right Pause button [P / Esc]
+        pause_btn = pygame.Rect(1100, 24, 130, 46)
+        self._draw_card(screen, pause_btn, KNOCK_COLOR if ctx.paused else PANEL_BG, radius=12, shadow=3, border_w=2)
+        self._draw_text(
+            screen,
+            "▶ 繼續 [P]" if ctx.paused else "⏸ 暫停 [P]",
+            self.font_sm,
+            INK if ctx.paused else TEXT_PRIMARY,
+            pause_btn.centerx,
+            pause_btn.centery,
+            center=True,
+        )
 
         # Overhead factory steel gantry beam for the robotic claw
         gantry = pygame.Rect(TRACK_LEFT, 134, TRACK_WIDTH, 16)
@@ -470,7 +591,7 @@ class TempoBeatRenderer:
 
         # Scroll notes right -> left riding on top of the conveyor belts
         span = TRACK_RIGHT - JUDGE_X - 42
-        visible = tl.get_visible_notes(now, lookahead_sec=LOOKAHEAD_SEC, past_sec=PAST_SEC)
+        visible = tl.get_visible_notes(render_now, lookahead_sec=LOOKAHEAD_SEC, past_sec=PAST_SEC)
         for vn in visible:
             nx = int(JUDGE_X + (vn.time_until_hit / LOOKAHEAD_SEC) * span)
             if vn.note.label == SoundLabel.CLAP:
@@ -594,9 +715,42 @@ class TempoBeatRenderer:
         if now < self._miss_flash_until:
             pygame.draw.rect(screen, FLASH_RED, (0, 0, SCREEN_WIDTH, SCREEN_HEIGHT), width=8)
 
+        # Pause modal overlay
+        if ctx.paused:
+            dim = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+            dim.fill((10, 12, 18, 165))
+            screen.blit(dim, (0, 0))
+            modal = pygame.Rect(SCREEN_WIDTH // 2 - 230, SCREEN_HEIGHT // 2 - 145, 460, 290)
+            self._draw_card(screen, modal, PANEL_BG, radius=22, shadow=8, border_w=3)
+            self._draw_rivets(screen, modal, offset=14)
+            self._draw_text(screen, "產線暫停  PAUSED", self.font_lg, KNOCK_COLOR, modal.centerx, modal.y + 54, center=True)
+            pygame.draw.line(screen, LANE_DIVIDER, (modal.x + 32, modal.y + 92), (modal.right - 32, modal.y + 92), 2)
+            self._draw_text(screen, "繼續遊戲：按 [P] 或 [Esc]（或點右上角）", self.font_md, TEXT_PRIMARY, modal.centerx, modal.y + 138, center=True)
+            self._draw_text(screen, "重新開始：按 [R]", self.font_md, CLAP_LIGHT, modal.centerx, modal.y + 186, center=True)
+            self._draw_text(screen, "返回選歌：按 [Q] / [Enter]", self.font_md, MUTED_INK, modal.centerx, modal.y + 234, center=True)
+
     # ------------------------------------------------------------------
     # 5. RESULT
     # ------------------------------------------------------------------
+    def _draw_star(
+        self,
+        screen: pygame.Surface,
+        cx: int,
+        cy: int,
+        outer_r: float,
+        fill: Color,
+        border: Color,
+        border_w: int = 3,
+    ) -> None:
+        inner_r = outer_r * 0.45
+        pts = []
+        for i in range(10):
+            ang = math.radians(-90 + i * 36)
+            r = outer_r if i % 2 == 0 else inner_r
+            pts.append((int(cx + math.cos(ang) * r), int(cy + math.sin(ang) * r)))
+        pygame.draw.polygon(screen, fill, pts)
+        pygame.draw.polygon(screen, border, pts, width=border_w)
+
     def _render_result(self, screen: pygame.Surface, ctx: GameContext, now: float) -> None:
         screen.blit(self.sprites.bg_plain, (0, 0))
 
@@ -605,26 +759,47 @@ class TempoBeatRenderer:
             return
         tr = tl.judge_engine.tracker
 
-        card = pygame.Rect(160, 82, 960, 555)
+        card = pygame.Rect(160, 68, 960, 580)
         self._draw_card(screen, card, PANEL_BG, radius=24, shadow=8)
         self._draw_rivets(screen, card, offset=16)
 
         total_judged = tr.perfect_count + tr.good_count + tr.wrong_count + tr.miss_count
         hit_rate = (tr.perfect_count + tr.good_count) / max(1, total_judged)
+        stars_earned = compute_result_stars(hit_rate)
         status_title = "作業待加強 — 結算報告" if hit_rate < 0.50 else "工廠作業完成 — 過關結算"
         title_col = WRONG_COLOR if hit_rate < 0.50 else TEXT_PRIMARY
-        self._draw_text(screen, status_title, self.font_lg, title_col, 640, 134, center=True)
+        self._draw_text(screen, status_title, self.font_lg, title_col, 640, 110, center=True)
+
+        # 3-star rating row with staggered pop-in animation
+        res_elapsed = (now - ctx.result_entered_at) if ctx.result_entered_at is not None else 99.0
+        for s_idx in range(3):
+            sx = 568 + s_idx * 72
+            sy = 160
+            self._draw_star(screen, sx, sy, 23, TRACK_BG, LANE_DIVIDER, border_w=2)
+            pop_at = STAR_POP_START_SEC + s_idx * STAR_POP_STEP_SEC
+            if s_idx < stars_earned and res_elapsed >= pop_at:
+                prog = min(1.0, (res_elapsed - pop_at) / 0.22)
+                scale = 0.35 + 0.65 * _ease_out_back(prog)
+                self._draw_star(screen, sx, sy, 23 * scale, KNOCK_COLOR, INK, border_w=3)
+        self._draw_text(
+            screen,
+            "★≥90% 3星  •  ≥70% 2星  •  ≥50% 1星",
+            self.font_sm,
+            MUTED_INK,
+            820,
+            150,
+        )
 
         if hit_rate < 0.50:
             res_sprite = self.sprites.mascot_cry
-            res_pos = (290, 244)
+            res_pos = (290, 260)
         elif hit_rate >= 0.80:
             res_sprite = self.sprites.mascot_cheer
             bounce = int(-7 * abs(math.sin(now * 6.0)))
-            res_pos = (290, 226 + bounce)
+            res_pos = (290, 242 + bounce)
         else:
             res_sprite = self.sprites.mascot_normal
-            res_pos = (290, 228)
+            res_pos = (290, 244)
 
         if res_sprite is not None:
             screen.blit(res_sprite, res_sprite.get_rect(center=res_pos))
@@ -632,7 +807,7 @@ class TempoBeatRenderer:
             draw_mascot(
                 screen,
                 290,
-                235,
+                250,
                 now,
                 WRONG_COLOR if hit_rate < 0.50 else PERFECT_COLOR,
                 bpm=tl.chart.bpm,
@@ -640,13 +815,13 @@ class TempoBeatRenderer:
                 scale=1.2,
             )
 
-        self._draw_text(screen, "總分 SCORE", self.font_sm, MUTED_INK, 480, 200)
-        self._draw_text(screen, f"{tr.score:,}", self.font_xl, CLAP_COLOR, 480, 224)
+        self._draw_text(screen, "總分 SCORE", self.font_sm, MUTED_INK, 480, 214)
+        self._draw_text(screen, f"{tr.score:,}", self.font_xl, CLAP_COLOR, 480, 238)
 
-        self._draw_text(screen, "最大連擊 MAX COMBO", self.font_sm, MUTED_INK, 800, 200)
-        self._draw_text(screen, f"{tr.max_combo}", self.font_xl, KNOCK_COLOR, 800, 224)
+        self._draw_text(screen, "最大連擊 MAX COMBO", self.font_sm, MUTED_INK, 800, 214)
+        self._draw_text(screen, f"{tr.max_combo}", self.font_xl, KNOCK_COLOR, 800, 238)
 
-        pygame.draw.line(screen, LANE_DIVIDER, (210, 310), (1070, 310), 2)
+        pygame.draw.line(screen, LANE_DIVIDER, (210, 322), (1070, 322), 2)
 
         # Judgement counts
         stats = [
@@ -681,6 +856,13 @@ class TempoBeatRenderer:
             center=True,
         )
 
-        btn = pygame.Rect(450, 535, 380, 52)
+        rank_msg = (
+            f"已登錄排行榜（{ctx.current_user}）第 {ctx.last_rank} 名  •  按 [L] 查看排行"
+            if ctx.current_user and ctx.last_rank
+            else "訪客模式（登入可登錄排行榜）  •  按 [L] 查看排行"
+        )
+        self._draw_text(screen, rank_msg, self.font_sm, KNOCK_COLOR if ctx.last_rank else MUTED_INK, 640, 504, center=True)
+
+        btn = pygame.Rect(450, 540, 380, 52)
         self._draw_card(screen, btn, CLAP_COLOR, radius=14, shadow=4, border_w=3)
         self._draw_text(screen, "按 Enter 或 Space 返回選歌", self.font_md, WHITE, btn.centerx, btn.centery, center=True)

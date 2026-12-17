@@ -21,6 +21,7 @@ from tempobeat.game.calibration import (
 )
 from tempobeat.game.judge import JudgeOutcome
 from tempobeat.game.keyboard_input import KeyboardInputHandler
+from tempobeat.game.leaderboard import LeaderboardEntry, LeaderboardStore
 from tempobeat.game.timeline import ChartTimeline
 from tempobeat.shared.chart import Chart, load_chart
 from tempobeat.shared.events import HitEvent, SoundLabel
@@ -28,7 +29,9 @@ from tempobeat.shared.events import HitEvent, SoundLabel
 
 class GameState(str, Enum):
     TITLE = "TITLE"              # 標題畫面
-    SONG_SELECT = "SONG_SELECT"  # 選歌畫面（2 首）
+    AUTH = "AUTH"                # 帳號登入 / 註冊畫面
+    SONG_SELECT = "SONG_SELECT"  # 選歌畫面
+    LEADERBOARD = "LEADERBOARD"  # 排行榜畫面
     CALIBRATION = "CALIBRATION"  # 延遲校正畫面（15 秒節拍器）
     PLAYING = "PLAYING"          # 正式遊玩中
     RESULT = "RESULT"            # 結算畫面
@@ -48,10 +51,40 @@ class GameContext:
     calibration: CalibrationSession | None = None
     timeline: ChartTimeline | None = None
     countdown_sec: float = 0.0
+    paused: bool = False
+    paused_at: float | None = None
+    result_entered_at: float | None = None
+    current_user: str | None = None
+    auth_mode: str = "login"
+    auth_username: str = ""
+    auth_password: str = ""
+    auth_focus: str = "username"
+    auth_message: str = ""
+    auth_message_ok: bool = False
+    leaderboard_entries: list[LeaderboardEntry] = None  # type: ignore[assignment]
+    leaderboard_title: str = ""
+    last_rank: int | None = None
 
     def __post_init__(self) -> None:
         if self.available_charts is None:
             self.available_charts = []
+        if self.leaderboard_entries is None:
+            self.leaderboard_entries = []
+
+
+STAR_POP_START_SEC: float = 0.45
+STAR_POP_STEP_SEC: float = 0.40
+
+
+def compute_result_stars(hit_rate: float) -> int:
+    """依命中率分距計算結算星等（0～3 顆星）。"""
+    if hit_rate >= 0.90:
+        return 3
+    if hit_rate >= 0.70:
+        return 2
+    if hit_rate >= 0.50:
+        return 1
+    return 0
 
 
 class RendererProtocol(Protocol):
@@ -74,6 +107,8 @@ class GameLoop:
         fps: int = 60,
         start_in_keyboard_mode: bool = False,
         play_music_fn: Callable[[Path], float] | None = None,
+        require_auth: bool = False,
+        leaderboard_store: LeaderboardStore | None = None,
     ) -> None:
         self.screen = screen
         self.hit_queue = hit_queue
@@ -81,6 +116,10 @@ class GameLoop:
         self.renderer = renderer
         self.fps = fps
         self.play_music_fn = play_music_fn or self._default_play_music
+        self.require_auth = require_auth
+        self.leaderboard_store = leaderboard_store or LeaderboardStore()
+        self._leaderboard_return_state = GameState.SONG_SELECT
+        self._chart_title_cache: dict[Path, str] = {}
 
         self.keyboard = KeyboardInputHandler(enabled=start_in_keyboard_mode)
         self.ctx = GameContext(
@@ -95,6 +134,144 @@ class GameLoop:
         self._result_entered_at: float | None = None
         self._pending_knock_at: float | None = None
         self.double_knock_window_sec: float = 0.42
+        self._current_chart_path: Path | None = None
+        self._result_sfx_cache: dict[bool, pygame.mixer.Sound | None] = {}
+        self._star_sfx_cache: dict[int, pygame.mixer.Sound | None] = {}
+        self._result_stars_earned: int = 0
+        self._stars_sfx_played: int = 0
+        self._refresh_leaderboard()
+
+    def _get_selected_chart_title(self) -> str:
+        if not self.ctx.available_charts:
+            return ""
+        path = self.ctx.available_charts[self.ctx.selected_chart_index]
+        if path not in self._chart_title_cache:
+            try:
+                self._chart_title_cache[path] = load_chart(path).title
+            except Exception:
+                self._chart_title_cache[path] = path.stem
+        return self._chart_title_cache[path]
+
+    def _refresh_leaderboard(self, title: str | None = None) -> None:
+        target_title = title if title is not None else self._get_selected_chart_title()
+        self.ctx.leaderboard_title = target_title
+        if target_title:
+            self.ctx.leaderboard_entries = self.leaderboard_store.get_top_scores(target_title, limit=5)
+        else:
+            self.ctx.leaderboard_entries = []
+
+    def _enter_auth(self) -> None:
+        self.ctx.auth_message = ""
+        self.ctx.auth_message_ok = False
+        self.ctx.state = GameState.AUTH
+        try:
+            pygame.key.start_text_input()
+        except Exception:
+            pass
+
+    def _leave_auth_to_song_select(self) -> None:
+        try:
+            pygame.key.stop_text_input()
+        except Exception:
+            pass
+        self._refresh_leaderboard()
+        self.ctx.state = GameState.SONG_SELECT
+
+    def _submit_auth(self) -> None:
+        if self.ctx.auth_mode == "register":
+            ok, msg = self.leaderboard_store.register_user(
+                self.ctx.auth_username, self.ctx.auth_password
+            )
+            self.ctx.auth_message = msg
+            self.ctx.auth_message_ok = ok
+            if ok:
+                self.ctx.current_user = self.ctx.auth_username.strip()
+                self.ctx.auth_password = ""
+                self._leave_auth_to_song_select()
+        else:
+            ok, msg, display_name = self.leaderboard_store.login_user(
+                self.ctx.auth_username, self.ctx.auth_password
+            )
+            self.ctx.auth_message = msg
+            self.ctx.auth_message_ok = ok
+            if ok and display_name is not None:
+                self.ctx.current_user = display_name
+                self.ctx.auth_password = ""
+                self._leave_auth_to_song_select()
+
+    @staticmethod
+    def _build_result_sfx(passed: bool) -> pygame.mixer.Sound | None:
+        """預先合成過關歡呼或失敗降調音效（無外部音檔依賴）。"""
+        if pygame.mixer.get_init() is None:
+            return None
+        try:
+            import numpy as np
+
+            sr = 44100
+            if passed:
+                # 明亮上揚四音過關號角：C5 -> E5 -> G5 -> C6
+                notes = [(523.25, 0.11), (659.25, 0.11), (783.99, 0.11), (1046.50, 0.30)]
+                amp = 0.32
+            else:
+                # 逗趣下行失敗音效：E4 -> D#4 -> D4 -> C#4
+                notes = [(329.63, 0.15), (311.13, 0.15), (293.66, 0.15), (277.18, 0.34)]
+                amp = 0.30
+
+            segments = []
+            for freq, dur in notes:
+                t = np.linspace(0.0, dur, int(sr * dur), endpoint=False)
+                env = np.minimum(1.0, t / 0.012) * np.exp(-t / max(0.08, dur * 0.55))
+                if passed:
+                    tone = np.sin(2 * np.pi * freq * t) + 0.25 * np.sin(4 * np.pi * freq * t)
+                else:
+                    tone = np.sin(2 * np.pi * freq * t) + 0.30 * np.sin(6 * np.pi * freq * t)
+                segments.append(amp * env * tone)
+
+            mono = np.clip(np.concatenate(segments), -0.95, 0.95)
+            pcm = (mono * 32767).astype(np.int16)
+            return pygame.sndarray.make_sound(np.column_stack((pcm, pcm)))
+        except Exception:
+            return None
+
+    def _play_result_sfx(self, passed: bool) -> None:
+        if passed not in self._result_sfx_cache:
+            self._result_sfx_cache[passed] = self._build_result_sfx(passed)
+        snd = self._result_sfx_cache[passed]
+        if snd is not None:
+            try:
+                snd.play()
+            except pygame.error:
+                pass
+
+    @staticmethod
+    def _build_star_sfx(star_index: int) -> pygame.mixer.Sound | None:
+        """預先合成單顆星星跳出的清脆叮噹音效（依序升調）。"""
+        if pygame.mixer.get_init() is None:
+            return None
+        try:
+            import numpy as np
+
+            freqs = (1046.50, 1318.51, 1567.98)  # C6, E6, G6
+            freq = freqs[min(star_index, len(freqs) - 1)]
+            sr = 44100
+            dur = 0.22
+            t = np.linspace(0.0, dur, int(sr * dur), endpoint=False)
+            env = np.minimum(1.0, t / 0.008) * np.exp(-t / 0.08)
+            wave = 0.34 * env * (np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(4 * np.pi * freq * t))
+            pcm = (np.clip(wave, -0.95, 0.95) * 32767).astype(np.int16)
+            return pygame.sndarray.make_sound(np.column_stack((pcm, pcm)))
+        except Exception:
+            return None
+
+    def _play_star_sfx(self, star_index: int) -> None:
+        if star_index not in self._star_sfx_cache:
+            self._star_sfx_cache[star_index] = self._build_star_sfx(star_index)
+        snd = self._star_sfx_cache[star_index]
+        if snd is not None:
+            try:
+                snd.play()
+            except pygame.error:
+                pass
 
     @staticmethod
     def _default_play_music(audio_path: Path) -> float:
@@ -134,10 +311,47 @@ class GameLoop:
         audio_path = self.music_dir / chart.audio
         song_start = self.play_music_fn(audio_path)
         timeline.start(song_start)
+        self._current_chart_path = chart_path
         self.ctx.timeline = timeline
         self.ctx.last_judgement = None
+        self.ctx.paused = False
+        self.ctx.paused_at = None
         self._finish_at = None
         self.ctx.state = GameState.PLAYING
+
+    def pause_game(self, now: float) -> None:
+        """暫停遊玩與音樂，凍結時間軸。"""
+        if self.ctx.paused:
+            return
+        self.ctx.paused = True
+        self.ctx.paused_at = now
+        try:
+            pygame.mixer.music.pause()
+        except pygame.error:
+            pass
+
+    def resume_from_pause(self, now: float) -> None:
+        """從暫停恢復並補償暫停期間的時間差。"""
+        if not self.ctx.paused:
+            return
+        if self.ctx.paused_at is not None:
+            pause_dur = max(0.0, now - self.ctx.paused_at)
+            if self.ctx.timeline is not None and self.ctx.timeline.song_start is not None:
+                self.ctx.timeline.song_start += pause_dur
+            if self._finish_at is not None:
+                self._finish_at += pause_dur
+        self.ctx.paused = False
+        self.ctx.paused_at = None
+        try:
+            pygame.mixer.music.unpause()
+        except pygame.error:
+            pass
+
+    def toggle_pause(self, now: float) -> None:
+        if self.ctx.paused:
+            self.resume_from_pause(now)
+        else:
+            self.pause_game(now)
 
     def step(self, pygame_events: list[pygame.event.Event], now: float | None = None) -> None:
         """執行單幀邏輯更新（可傳入模擬時間與事件進行自動化測試）。"""
@@ -154,6 +368,7 @@ class GameLoop:
             self.ctx.last_detection = hit_events[-1]
 
         if self.ctx.state == GameState.TITLE:
+            go_next = False
             for hit in hit_events:
                 if hit.label == SoundLabel.KNOCK:
                     if (
@@ -161,16 +376,106 @@ class GameLoop:
                         and (hit.t - self._pending_knock_at) <= self.double_knock_window_sec
                     ):
                         self._pending_knock_at = None
-                        self.ctx.state = GameState.SONG_SELECT
-                        return
+                        go_next = True
+                        break
                     self._pending_knock_at = hit.t
-            for ev in pygame_events:
-                if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    self._pending_knock_at = None
+            if not go_next:
+                for ev in pygame_events:
+                    if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        self._pending_knock_at = None
+                        go_next = True
+                        break
+            if go_next:
+                if self.require_auth and self.ctx.current_user is None:
+                    self._enter_auth()
+                else:
+                    self._refresh_leaderboard()
                     self.ctx.state = GameState.SONG_SELECT
 
+        elif self.ctx.state == GameState.AUTH:
+            for ev in pygame_events:
+                if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if pygame.Rect(430, 178, 200, 44).collidepoint(ev.pos):
+                        self.ctx.auth_mode = "login"
+                        self.ctx.auth_message = ""
+                    elif pygame.Rect(650, 178, 200, 44).collidepoint(ev.pos):
+                        self.ctx.auth_mode = "register"
+                        self.ctx.auth_message = ""
+                    elif pygame.Rect(430, 268, 420, 48).collidepoint(ev.pos):
+                        self.ctx.auth_focus = "username"
+                    elif pygame.Rect(430, 358, 420, 48).collidepoint(ev.pos):
+                        self.ctx.auth_focus = "password"
+                    elif pygame.Rect(430, 444, 240, 50).collidepoint(ev.pos):
+                        self._submit_auth()
+                        return
+                    elif pygame.Rect(690, 444, 160, 50).collidepoint(ev.pos):
+                        self.ctx.current_user = None
+                        self.ctx.auth_password = ""
+                        self._leave_auth_to_song_select()
+                        return
+                elif ev.type == pygame.TEXTINPUT:
+                    txt = ev.text
+                    if txt and txt.isprintable():
+                        if self.ctx.auth_focus == "username" and len(self.ctx.auth_username) < 16:
+                            self.ctx.auth_username += txt
+                        elif self.ctx.auth_focus == "password" and len(self.ctx.auth_password) < 24:
+                            self.ctx.auth_password += txt
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_TAB:
+                        if getattr(ev, "mod", 0) & pygame.KMOD_SHIFT:
+                            self.ctx.auth_mode = "register" if self.ctx.auth_mode == "login" else "login"
+                            self.ctx.auth_message = ""
+                        else:
+                            self.ctx.auth_focus = "password" if self.ctx.auth_focus == "username" else "username"
+                    elif ev.key == pygame.K_F1:
+                        self.ctx.auth_mode = "register" if self.ctx.auth_mode == "login" else "login"
+                        self.ctx.auth_message = ""
+                    elif ev.key in (pygame.K_UP, pygame.K_DOWN):
+                        self.ctx.auth_focus = "password" if self.ctx.auth_focus == "username" else "username"
+                    elif ev.key == pygame.K_BACKSPACE:
+                        if self.ctx.auth_focus == "username":
+                            self.ctx.auth_username = self.ctx.auth_username[:-1]
+                        else:
+                            self.ctx.auth_password = self.ctx.auth_password[:-1]
+                    elif ev.key == pygame.K_RETURN:
+                        if self.ctx.auth_focus == "username" and not self.ctx.auth_password:
+                            self.ctx.auth_focus = "password"
+                        else:
+                            self._submit_auth()
+                            return
+                    elif ev.key == pygame.K_ESCAPE:
+                        self.ctx.current_user = None
+                        self.ctx.auth_password = ""
+                        self._leave_auth_to_song_select()
+                        return
+
         elif self.ctx.state == GameState.SONG_SELECT:
+            prev_idx = self.ctx.selected_chart_index
             confirmed = False
+            for ev in pygame_events:
+                if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if pygame.Rect(940, 28, 155, 42).collidepoint(ev.pos):
+                        self._pending_knock_at = None
+                        self._leaderboard_return_state = GameState.SONG_SELECT
+                        self._refresh_leaderboard()
+                        self.ctx.state = GameState.LEADERBOARD
+                        return
+                    if pygame.Rect(740, 28, 188, 42).collidepoint(ev.pos):
+                        self._pending_knock_at = None
+                        self._enter_auth()
+                        return
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_l:
+                        self._pending_knock_at = None
+                        self._leaderboard_return_state = GameState.SONG_SELECT
+                        self._refresh_leaderboard()
+                        self.ctx.state = GameState.LEADERBOARD
+                        return
+                    if ev.key == pygame.K_a:
+                        self._pending_knock_at = None
+                        self._enter_auth()
+                        return
+
             if self.ctx.available_charts:
                 for hit in hit_events:
                     if hit.label == SoundLabel.CLAP:
@@ -219,6 +524,40 @@ class GameLoop:
                         # 每次選歌開始前固定進入延遲校正（DESIGN.md §2.5）
                         self.start_calibration(current_time)
 
+            if self.ctx.selected_chart_index != prev_idx:
+                self._refresh_leaderboard()
+
+        elif self.ctx.state == GameState.LEADERBOARD:
+            prev_idx = self.ctx.selected_chart_index
+            for hit in hit_events:
+                if hit.label == SoundLabel.CLAP and self.ctx.available_charts:
+                    self.ctx.selected_chart_index = (
+                        self.ctx.selected_chart_index + 1
+                    ) % len(self.ctx.available_charts)
+                elif hit.label == SoundLabel.KNOCK and self.ctx.available_charts:
+                    self.ctx.selected_chart_index = (
+                        self.ctx.selected_chart_index - 1
+                    ) % len(self.ctx.available_charts)
+            for ev in pygame_events:
+                if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if pygame.Rect(540, 588, 200, 46).collidepoint(ev.pos):
+                        self.ctx.state = self._leaderboard_return_state
+                        return
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key in (pygame.K_UP, pygame.K_LEFT) and self.ctx.available_charts:
+                        self.ctx.selected_chart_index = (
+                            self.ctx.selected_chart_index - 1
+                        ) % len(self.ctx.available_charts)
+                    elif ev.key in (pygame.K_DOWN, pygame.K_RIGHT) and self.ctx.available_charts:
+                        self.ctx.selected_chart_index = (
+                            self.ctx.selected_chart_index + 1
+                        ) % len(self.ctx.available_charts)
+                    elif ev.key in (pygame.K_ESCAPE, pygame.K_l, pygame.K_RETURN, pygame.K_SPACE):
+                        self.ctx.state = self._leaderboard_return_state
+                        return
+            if self.ctx.selected_chart_index != prev_idx:
+                self._refresh_leaderboard()
+
         elif self.ctx.state == GameState.CALIBRATION:
             cal = self.ctx.calibration
             if cal is not None:
@@ -232,6 +571,41 @@ class GameLoop:
                     self.start_song(selected_path)
 
         elif self.ctx.state == GameState.PLAYING:
+            pause_btn_rect = pygame.Rect(1100, 24, 130, 46)
+            for ev in pygame_events:
+                if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_p):
+                    self.toggle_pause(current_time)
+                    return
+                if (
+                    ev.type == pygame.MOUSEBUTTONDOWN
+                    and ev.button == 1
+                    and pause_btn_rect.collidepoint(ev.pos)
+                ):
+                    self.toggle_pause(current_time)
+                    return
+
+            if self.ctx.paused:
+                for ev in pygame_events:
+                    if ev.type == pygame.KEYDOWN:
+                        if ev.key == pygame.K_r and self._current_chart_path is not None:
+                            try:
+                                pygame.mixer.music.stop()
+                            except pygame.error:
+                                pass
+                            self.start_song(self._current_chart_path)
+                            return
+                        if ev.key in (pygame.K_q, pygame.K_RETURN, pygame.K_SPACE):
+                            try:
+                                pygame.mixer.music.stop()
+                            except pygame.error:
+                                pass
+                            self.ctx.paused = False
+                            self.ctx.paused_at = None
+                            self._pending_knock_at = None
+                            self.ctx.state = GameState.SONG_SELECT
+                            return
+                return
+
             tl = self.ctx.timeline
             if tl is not None:
                 for hit in hit_events:
@@ -250,9 +624,36 @@ class GameLoop:
                             pass
                         self._pending_knock_at = None
                         self._result_entered_at = current_time
+                        self.ctx.result_entered_at = current_time
+                        tr = tl.judge_engine.tracker
+                        total_judged = tr.perfect_count + tr.good_count + tr.wrong_count + tr.miss_count
+                        hit_rate = (tr.perfect_count + tr.good_count) / max(1, total_judged)
+                        self._result_stars_earned = compute_result_stars(hit_rate)
+                        self._stars_sfx_played = 0
+                        if self.ctx.current_user is not None:
+                            self.ctx.last_rank = self.leaderboard_store.record_score(
+                                username=self.ctx.current_user,
+                                chart_title=tl.chart.title,
+                                score=tr.score,
+                                hit_rate=hit_rate,
+                                stars=self._result_stars_earned,
+                                max_combo=tr.max_combo,
+                            )
+                        else:
+                            self.ctx.last_rank = None
+                        self._refresh_leaderboard(tl.chart.title)
+                        self._play_result_sfx(hit_rate >= 0.50)
                         self.ctx.state = GameState.RESULT
 
         elif self.ctx.state == GameState.RESULT:
+            if self._result_entered_at is not None:
+                elapsed = current_time - self._result_entered_at
+                while (
+                    self._stars_sfx_played < self._result_stars_earned
+                    and elapsed >= STAR_POP_START_SEC + self._stars_sfx_played * STAR_POP_STEP_SEC
+                ):
+                    self._play_star_sfx(self._stars_sfx_played)
+                    self._stars_sfx_played += 1
             can_leave = (
                 self._result_entered_at is None
                 or (current_time - self._result_entered_at) >= 1.0
@@ -270,9 +671,18 @@ class GameLoop:
                         return
                     self._pending_knock_at = hit.t
             for ev in pygame_events:
-                if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE):
-                    self._pending_knock_at = None
-                    self.ctx.state = GameState.SONG_SELECT
+                if ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_l:
+                        self._pending_knock_at = None
+                        self._leaderboard_return_state = GameState.RESULT
+                        if self.ctx.timeline is not None:
+                            self._refresh_leaderboard(self.ctx.timeline.chart.title)
+                        self.ctx.state = GameState.LEADERBOARD
+                        return
+                    if ev.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        self._pending_knock_at = None
+                        self._refresh_leaderboard()
+                        self.ctx.state = GameState.SONG_SELECT
 
     def run(self) -> None:
         """啟動阻塞式 60fps 遊戲主迴圈。"""

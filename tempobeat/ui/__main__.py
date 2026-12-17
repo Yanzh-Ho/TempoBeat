@@ -64,20 +64,32 @@ class PreviewGameLoop(GameLoop):
             except pygame.error:
                 pass
 
+        self._current_chart_path = chart_path
         self._pending_audio = target
         self._pending_play_at = now + lead_in
         self._last_countdown_beep = None
         self.ctx.countdown_sec = lead_in
         self.ctx.timeline = timeline
         self.ctx.last_judgement = None
+        self.ctx.paused = False
+        self.ctx.paused_at = None
         self._finish_at = None
         self.ctx.state = GameState.PLAYING
+
+    def resume_from_pause(self, now: float) -> None:
+        if self.ctx.paused and self.ctx.paused_at is not None and self._pending_play_at is not None:
+            self._pending_play_at += max(0.0, now - self.ctx.paused_at)
+        super().resume_from_pause(now)
 
     def step(self, pygame_events: list[pygame.event.Event], now: float | None = None) -> None:
         import time
 
         current_time = now if now is not None else time.monotonic()
-        if self.ctx.state == GameState.PLAYING and self._pending_play_at is not None:
+        if (
+            not self.ctx.paused
+            and self.ctx.state == GameState.PLAYING
+            and self._pending_play_at is not None
+        ):
             import math
 
             rem = self._pending_play_at - current_time
@@ -148,6 +160,7 @@ def main() -> None:
         renderer=renderer,
         start_in_keyboard_mode=True,
         play_music_fn=_silent_play,
+        require_auth=True,
     )
     loop.run()
     pygame.quit()
