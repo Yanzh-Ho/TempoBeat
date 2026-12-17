@@ -63,27 +63,27 @@ def _write_wav(path: Path, samples: np.ndarray, sr: int = SR) -> None:
         w.writeframes(data)
 
 
-# --- tools/segment.py: provisional_onsets -------------------------------------
+# --- tools/segment.py: detect_onsets ------------------------------------------
 
 
-def test_provisional_onsets_detects_synthetic_hits_within_5ms():
+def test_detect_onsets_detects_synthetic_hits_within_5ms():
     hit_times = [0.5, 1.2, 2.0, 3.1]
     audio = _synthetic_recording(hit_times, duration_s=5.0, sr=SR, seed=0)
-    onsets = segment.provisional_onsets(audio, SR)
+    onsets = segment.detect_onsets(audio, SR)
     assert len(onsets) == len(hit_times)
     for detected, expected in zip(onsets / SR, hit_times):
         assert abs(detected - expected) <= 0.005
 
 
-def test_provisional_onsets_returns_empty_for_pure_low_noise():
+def test_detect_onsets_returns_empty_for_pure_low_noise():
     audio = _synthetic_recording([], duration_s=5.0, sr=SR, seed=1)
-    onsets = segment.provisional_onsets(audio, SR)
+    onsets = segment.detect_onsets(audio, SR)
     assert onsets.size == 0
 
 
-def test_provisional_onsets_respects_refractory_period():
+def test_detect_onsets_respects_refractory_period():
     audio = _synthetic_recording([0.50, 0.55], duration_s=2.0, sr=SR, seed=2)
-    onsets = segment.provisional_onsets(audio, SR)
+    onsets = segment.detect_onsets(audio, SR)
     assert len(onsets) == 1
     assert abs(onsets[0] / SR - 0.50) <= 0.005
 

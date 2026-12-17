@@ -9,13 +9,9 @@ For every data/raw/{stem}.wav this writes data/segments/{stem}.npz with
     samplerate, label, person, kind, stem
 Every segment inherits the label of its whole recording.
 
-!!! TEMPORARY ONSET DETECTOR !!!
-DESIGN §4.2 says segmentation must use the SAME onset detector as the game,
-which A is writing in tempobeat/audio/. Until it exists,
-tempobeat/classifier/provisional_onset.py stands in for it (tools/live.py uses
-the same one). When A's detector lands, replace the call in
-segment_file() and re-run this script; the training data then matches what
-the game will feed the classifier.
+Onsets come from tempobeat/audio/onset.py, the same detector the game uses
+(DESIGN §4.2), so the training data matches what the game feeds the
+classifier. If its parameters change, re-run this script and tools/train.py.
 """
 
 from __future__ import annotations
@@ -32,7 +28,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from tempobeat.classifier import features  # noqa: E402
-from tempobeat.classifier.provisional_onset import THRESHOLD_DB, provisional_onsets  # noqa: E402
+from tempobeat.audio.onset import THRESHOLD_DB, detect_onsets  # noqa: E402
 from tempobeat.classifier.recordings import RAW_DIR, RecordingName, list_recordings  # noqa: E402
 
 SEGMENTS_DIR = Path("data") / "segments"
@@ -64,7 +60,7 @@ def segment_file(
 ) -> tuple[int, float]:
     """Segment one recording. Returns (segment count, recording seconds)."""
     x, sr = read_wav_mono(path)
-    onsets = provisional_onsets(x, sr, threshold_db)  # TODO: A's detector (tempobeat/audio)
+    onsets = detect_onsets(x, sr, threshold_db)
     segments, onsets = cut_windows(x, onsets, sr)
     out_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(

@@ -6,8 +6,8 @@
 Prints one line per detected hit, e.g.  `  3.42s  CLAP    0.93  ######...`.
 This is a test bench for the classifier, NOT the game's audio process (that
 is A's, in tempobeat/audio/, and will call HitClassifier the same way).
-It uses the TEMPORARY onset detector (tempobeat/classifier/provisional_onset.py),
-the same one tools/segment.py used to cut the training data.
+It uses the game's onset detector (tempobeat/audio/onset.py), the same one
+tools/segment.py used to cut the training data.
 
 "delay" is from the onset sample to the result, counting only audio that has
 already arrived; device input latency comes on top. Most of it is waiting
@@ -32,7 +32,7 @@ import record  # noqa: E402  (tools/record.py: Capture, import_sounddevice, pars
 
 from tempobeat.classifier import features  # noqa: E402
 from tempobeat.classifier.model import MODEL_PATH, HitClassifier, ModelMismatchError  # noqa: E402
-from tempobeat.classifier.provisional_onset import THRESHOLD_DB, ProvisionalOnsetDetector  # noqa: E402
+from tempobeat.audio.onset import THRESHOLD_DB, OnsetDetector  # noqa: E402
 from tempobeat.shared import SoundLabel  # noqa: E402
 
 COLORS = {SoundLabel.CLAP: "\033[96m", SoundLabel.KNOCK: "\033[93m", SoundLabel.REJECT: "\033[90m"}
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(str(exc))
     sr = clf.samplerate
     length = clf.window_length
-    detector = ProvisionalOnsetDetector(sr, args.threshold_db)
+    detector = OnsetDetector(sr, args.threshold_db)
 
     sd = record.import_sounddevice()
     capture = record.Capture(sd, record.parse_device(args.device), sr, args.channels, args.channel)

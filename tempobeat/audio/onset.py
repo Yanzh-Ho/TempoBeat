@@ -1,9 +1,11 @@
-"""TEMPORARY streaming onset detector. Owner: B. Delete when A's detector lands.
+"""Streaming onset detector: the game's detector (DESIGN §3.2). Owner: A.
 
+Written by B as a stand-in, adopted as the official detector (agreed by A).
 DESIGN §4.2: training data must be segmented with the SAME onset detector the
-game uses. That detector belongs to A (tempobeat/audio/) and does not exist
-yet. Until it does, tools/segment.py (offline) and tools/live.py (live mic)
-both use this one, so at least those two agree with each other.
+game uses, so the game's audio process, tools/segment.py (offline) and
+tools/live.py (live mic) all use this module. Changing any parameter below
+changes which hits the classifier sees: re-run tools/segment.py and
+tools/train.py afterwards.
 
 Energy-based and causal: a hop is an onset when its energy is THRESHOLD_DB
 above the running noise floor and RISE_DB above the last few hops. The onset
@@ -30,7 +32,7 @@ ATTACK_S = 0.02
 HISTORY_S = 2.0  # audio kept for refining onsets and cutting feature windows
 
 
-class ProvisionalOnsetDetector:
+class OnsetDetector:
     """Feed audio in blocks of any size; get onset sample positions back.
 
     Sample positions count from the first sample ever fed. Recent audio
@@ -121,8 +123,8 @@ class ProvisionalOnsetDetector:
             self._buf_start += excess
 
 
-def provisional_onsets(x: np.ndarray, samplerate: int, threshold_db: float = THRESHOLD_DB) -> np.ndarray:
+def detect_onsets(x: np.ndarray, samplerate: int, threshold_db: float = THRESHOLD_DB) -> np.ndarray:
     """Onsets of a whole recording (offline use of the same streaming detector)."""
-    detector = ProvisionalOnsetDetector(samplerate, threshold_db, history_samples=np.asarray(x).size)
+    detector = OnsetDetector(samplerate, threshold_db, history_samples=np.asarray(x).size)
     onsets = detector.feed(x) + detector.flush()
     return np.asarray(onsets, dtype=np.int64)

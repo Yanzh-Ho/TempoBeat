@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from tempobeat.classifier import features
-from tempobeat.classifier.provisional_onset import ProvisionalOnsetDetector, provisional_onsets
+from tempobeat.audio.onset import OnsetDetector, detect_onsets
 from tempobeat.shared import SoundLabel
 
 SR = 48_000
@@ -25,17 +25,17 @@ def _hits_audio(seed: int = 0) -> np.ndarray:
 @pytest.mark.parametrize("chunk", [1, 7, 480, 1024, 4 * SR])
 def test_streaming_detector_gives_same_onsets_for_any_block_size(chunk):
     x = _hits_audio()
-    detector = ProvisionalOnsetDetector(SR)
+    detector = OnsetDetector(SR)
     found = []
     for i in range(0, x.size, chunk):
         found += detector.feed(x[i : i + chunk])
     found += detector.flush()
-    assert found == list(provisional_onsets(x, SR))
+    assert found == list(detect_onsets(x, SR))
     assert len(found) == len(HIT_TIMES)
 
 
 def test_streaming_detector_keeps_only_recent_history():
-    detector = ProvisionalOnsetDetector(SR, history_samples=SR)
+    detector = OnsetDetector(SR, history_samples=SR)
     detector.feed(np.zeros(3 * SR, dtype=np.int16))
     assert detector.samples_seen == 3 * SR
     assert detector.samples(0, 100) is None
@@ -45,7 +45,7 @@ def test_streaming_detector_keeps_only_recent_history():
 
 def test_onset_is_reported_once_enough_attack_audio_has_arrived():
     x = _hits_audio()
-    detector = ProvisionalOnsetDetector(SR)
+    detector = OnsetDetector(SR)
     first = int(HIT_TIMES[0] * SR)
     assert detector.feed(x[: first + 10]) == []
     reported = detector.feed(x[first + 10 : first + int(0.04 * SR)])
