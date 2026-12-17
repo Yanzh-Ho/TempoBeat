@@ -19,6 +19,25 @@ class PreviewGameLoop(GameLoop):
         self.ctx.audio_offset = 0.0
         self._pending_play_at: float | None = None
         self._pending_audio: Path | None = None
+        self._last_countdown_beep: int | None = None
+        self._beep_sound = self._build_beep_sound()
+
+    @staticmethod
+    def _build_beep_sound() -> pygame.mixer.Sound | None:
+        if pygame.mixer.get_init() is None:
+            return None
+        try:
+            import numpy as np
+
+            sr = 44100
+            dur = 0.09
+            t = np.linspace(0, dur, int(sr * dur), endpoint=False)
+            env = np.minimum(1.0, t / 0.006) * np.exp(-t / 0.035)
+            wave = (0.35 * env * np.sin(2 * np.pi * 880.0 * t) * 32767).astype(np.int16)
+            stereo = np.column_stack((wave, wave))
+            return pygame.sndarray.make_sound(stereo)
+        except Exception:
+            return None
 
     def start_calibration(self, now: float) -> None:
         selected_path = self.ctx.available_charts[self.ctx.selected_chart_index]
@@ -47,6 +66,7 @@ class PreviewGameLoop(GameLoop):
 
         self._pending_audio = target
         self._pending_play_at = now + lead_in
+        self._last_countdown_beep = None
         self.ctx.countdown_sec = lead_in
         self.ctx.timeline = timeline
         self.ctx.last_judgement = None
@@ -58,9 +78,16 @@ class PreviewGameLoop(GameLoop):
 
         current_time = now if now is not None else time.monotonic()
         if self.ctx.state == GameState.PLAYING and self._pending_play_at is not None:
+            import math
+
             rem = self._pending_play_at - current_time
             if rem > 0:
                 self.ctx.countdown_sec = rem
+                cd_num = int(math.ceil(rem))
+                if cd_num != self._last_countdown_beep:
+                    self._last_countdown_beep = cd_num
+                    if self._beep_sound is not None:
+                        self._beep_sound.play()
             else:
                 self.ctx.countdown_sec = 0.0
                 self._pending_play_at = None

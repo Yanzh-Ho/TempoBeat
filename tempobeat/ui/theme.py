@@ -15,16 +15,18 @@ SCREEN_HEIGHT: int = 720
 
 Color = Tuple[int, int, int]
 
-# Original clean studio palette (light off-white, no polka dots)
-BG_COLOR: Color = (247, 248, 252)
-BG_PULSE_COLOR: Color = (238, 243, 252)
-INK: Color = (24, 26, 38)
-MUTED_INK: Color = (102, 110, 130)
+# Industrial factory steel palette (dark matte steel + high-contrast accents)
+BG_COLOR: Color = (28, 32, 42)
+BG_PULSE_COLOR: Color = (35, 40, 53)
+INK: Color = (14, 16, 22)
+TEXT_PRIMARY: Color = (240, 244, 250)
+MUTED_INK: Color = (156, 166, 186)
 WHITE: Color = (255, 255, 255)
-CARD_ALT: Color = (255, 253, 246)
-TRACK_BG: Color = (38, 43, 60)
-TRACK_BORDER: Color = (24, 26, 38)
-LANE_DIVIDER: Color = (68, 76, 102)
+PANEL_BG: Color = (42, 48, 62)
+CARD_ALT: Color = (52, 60, 78)
+TRACK_BG: Color = (22, 25, 34)
+TRACK_BORDER: Color = (14, 16, 22)
+LANE_DIVIDER: Color = (62, 70, 92)
 
 # Note & feedback colors (high-contrast for color-blind accessibility)
 CLAP_COLOR: Color = (59, 108, 226)      # Upper lane: Clap (cobalt blue)

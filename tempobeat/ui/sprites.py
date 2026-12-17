@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Dict, List
 
 import pygame
@@ -58,35 +59,63 @@ def _draw_knuckle_fist_icon(surf: pygame.Surface, cx: int, cy: int, color: Color
 
 
 def build_clap_note_sprite(radius: int = 34) -> pygame.Surface:
-    """Pre-render the Clap note sprite (upper lane, cobalt blue, open-hands icon)."""
+    """Pre-render the Clap note sprite (upper lane: industrial steel-core ball to grab)."""
     size = radius * 2 + 12
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
+    # Drop shadow
     pygame.draw.circle(surf, INK, (c + 3, c + 3), radius)
-    pygame.draw.circle(surf, CLAP_COLOR, (c, c), radius)
-    pygame.draw.circle(surf, CLAP_LIGHT, (c, c), radius - 6)
+    # Brushed steel-gray outer shell
+    pygame.draw.circle(surf, (132, 146, 174), (c, c), radius)
+    pygame.draw.circle(surf, (176, 190, 216), (c - 3, c - 3), radius - 4)
+    # Cobalt-blue industrial grip band (vertical + horizontal cross-groove)
+    pygame.draw.circle(surf, CLAP_COLOR, (c, c), radius - 10)
+    pygame.draw.circle(surf, (86, 138, 244), (c - 2, c - 2), radius - 14)
+    # Glowing cyan core & 4 perimeter rivets
+    pygame.draw.circle(surf, CLAP_LIGHT, (c, c), 10)
+    pygame.draw.circle(surf, WHITE, (c - 2, c - 2), 4)
+    pygame.draw.circle(surf, INK, (c, c), 10, width=2)
+    for ang_deg in (45, 135, 225, 315):
+        rad = math.radians(ang_deg)
+        rx = int(c + math.cos(rad) * (radius - 6))
+        ry = int(c + math.sin(rad) * (radius - 6))
+        pygame.draw.circle(surf, INK, (rx, ry), 3)
+    # Glossy top-left highlight & crisp outline
+    pygame.draw.circle(surf, WHITE, (c - 14, c - 14), 5)
     pygame.draw.circle(surf, INK, (c, c), radius, width=3)
-    _draw_open_hands_icon(surf, c, c, INK)
     return surf
 
 
 def build_knock_note_sprite(radius: int = 34) -> pygame.Surface:
-    """Pre-render the Knock note sprite (lower lane, warm gold, closed-fist icon)."""
+    """Pre-render the Knock note sprite (lower lane: cardboard box to crush)."""
     size = radius * 2 + 12
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
     c = size // 2
-    # Rounded square silhouette for extra shape contrast alongside circle
-    box_sh = pygame.Rect(0, 0, radius * 2 - 4, radius * 2 - 4)
+    w = radius * 2 - 6
+    h = radius * 2 - 8
+    box_sh = pygame.Rect(0, 0, w, h)
     box_sh.center = (c + 3, c + 3)
-    pygame.draw.rect(surf, INK, box_sh, border_radius=16)
+    pygame.draw.rect(surf, INK, box_sh, border_radius=8)
 
-    box = pygame.Rect(0, 0, radius * 2 - 4, radius * 2 - 4)
+    box = pygame.Rect(0, 0, w, h)
     box.center = (c, c)
-    pygame.draw.rect(surf, KNOCK_COLOR, box, border_radius=16)
-    inner = box.inflate(-10, -10)
-    pygame.draw.rect(surf, KNOCK_LIGHT, inner, border_radius=12)
-    pygame.draw.rect(surf, INK, box, width=3, border_radius=16)
-    _draw_knuckle_fist_icon(surf, c, c, INK)
+    # Kraft cardboard colors
+    kraft_main = (206, 154, 94)
+    kraft_top = (224, 178, 120)
+    tape_col = (244, 224, 168)
+    pygame.draw.rect(surf, kraft_main, box, border_radius=8)
+    # Top flap panel
+    top_flap = pygame.Rect(box.x + 2, box.y + 2, box.w - 4, 16)
+    pygame.draw.rect(surf, kraft_top, top_flap, border_top_left_radius=6, border_top_right_radius=6)
+    pygame.draw.line(surf, INK, (box.x + 2, box.y + 18), (box.right - 2, box.y + 18), 2)
+    # Vertical packing tape across center
+    tape = pygame.Rect(c - 7, box.y + 2, 14, box.h - 4)
+    pygame.draw.rect(surf, tape_col, tape)
+    pygame.draw.rect(surf, (170, 124, 70), tape, width=1)
+    # Corrugated box symbol / shipping lines
+    pygame.draw.line(surf, INK, (box.x + 8, box.bottom - 14), (box.x + 20, box.bottom - 14), 2)
+    pygame.draw.line(surf, INK, (box.x + 8, box.bottom - 9), (box.x + 16, box.bottom - 9), 2)
+    pygame.draw.rect(surf, INK, box, width=3, border_radius=8)
     return surf
 
 
@@ -113,14 +142,18 @@ def build_burst_frames(color: Color, count: int = 8) -> List[pygame.Surface]:
 
 
 def build_crushed_part_sprite() -> pygame.Surface:
-    """Pre-render a squashed/crushed metal block for hydraulic press feedback."""
-    surf = pygame.Surface((86, 36), pygame.SRCALPHA)
-    pts = [(6, 26), (14, 12), (38, 15), (56, 9), (78, 16), (82, 28), (52, 32), (24, 30)]
-    pygame.draw.polygon(surf, KNOCK_COLOR, pts)
+    """Pre-render a squashed cardboard box for hydraulic press feedback."""
+    surf = pygame.Surface((90, 32), pygame.SRCALPHA)
+    kraft_main = (196, 144, 86)
+    tape_col = (244, 224, 168)
+    pts = [(4, 24), (14, 13), (38, 15), (56, 11), (78, 14), (86, 25), (54, 28), (22, 27)]
+    pygame.draw.polygon(surf, kraft_main, pts)
+    # Squashed packing tape in the center
+    pygame.draw.polygon(surf, tape_col, [(38, 14), (52, 12), (50, 28), (36, 27)])
     pygame.draw.polygon(surf, INK, pts, width=3)
-    # Crack lines
-    pygame.draw.line(surf, INK, (26, 15), (34, 27), 2)
-    pygame.draw.line(surf, INK, (54, 12), (48, 28), 2)
+    # Crease / fold lines
+    pygame.draw.line(surf, INK, (18, 15), (28, 25), 2)
+    pygame.draw.line(surf, INK, (66, 14), (58, 26), 2)
     return surf
 
 
@@ -130,10 +163,52 @@ class SpriteBank:
     def __init__(self) -> None:
         self.bg_plain = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.bg_plain.fill(BG_COLOR)
+        # Pre-rendered industrial steel panel seams + rivets + slim floor hazard bar (0 per-frame cost)
+        for gx in range(0, SCREEN_WIDTH, 160):
+            pygame.draw.line(self.bg_plain, (34, 39, 51), (gx, 0), (gx, SCREEN_HEIGHT), 2)
+        for gy in range(0, SCREEN_HEIGHT, 160):
+            pygame.draw.line(self.bg_plain, (34, 39, 51), (0, gy), (SCREEN_WIDTH, gy), 2)
+        for gx in range(160, SCREEN_WIDTH, 160):
+            for gy in range(160, SCREEN_HEIGHT, 160):
+                pygame.draw.circle(self.bg_plain, (48, 55, 70), (gx - 6, gy - 6), 2)
+                pygame.draw.circle(self.bg_plain, (48, 55, 70), (gx + 6, gy - 6), 2)
+        # Slim yellow/black hazard trim along the factory floor edge
+        pygame.draw.rect(self.bg_plain, KNOCK_COLOR, (0, SCREEN_HEIGHT - 8, SCREEN_WIDTH, 8))
+        for hx in range(-16, SCREEN_WIDTH + 16, 28):
+            pygame.draw.polygon(
+                self.bg_plain,
+                INK,
+                [(hx, SCREEN_HEIGHT), (hx + 12, SCREEN_HEIGHT), (hx + 20, SCREEN_HEIGHT - 8), (hx + 8, SCREEN_HEIGHT - 8)],
+            )
 
-        self.clap_note = build_clap_note_sprite()
-        self.knock_note = build_knock_note_sprite()
-        self.crushed_part = build_crushed_part_sprite()
+        sprite_dir = Path(__file__).resolve().parents[2] / "assets" / "sprites"
+
+        def _load_or_fallback(filename: str, fallback_fn) -> pygame.Surface:
+            p = sprite_dir / filename
+            if p.exists():
+                try:
+                    return pygame.image.load(str(p)).convert_alpha()
+                except pygame.error:
+                    pass
+            return fallback_fn()
+
+        self.clap_note = _load_or_fallback("toy_ball.png", build_clap_note_sprite)
+        self.squished_ball = _load_or_fallback("toy_ball_squished.png", build_clap_note_sprite)
+        self.knock_note = _load_or_fallback("cardboard_box.png", build_knock_note_sprite)
+        self.crushed_part = _load_or_fallback("cardboard_box_crushed.png", build_crushed_part_sprite)
+
+        def _load_optional(filename: str) -> pygame.Surface | None:
+            p = sprite_dir / filename
+            if p.exists():
+                try:
+                    return pygame.image.load(str(p)).convert_alpha()
+                except pygame.error:
+                    return None
+            return None
+
+        self.mascot_cheer = _load_optional("mascot_cheer.png")
+        self.mascot_normal = _load_optional("mascot_normal.png")
+        self.mascot_cry = _load_optional("mascot_cry.png")
 
         self.bursts: Dict[str, List[pygame.Surface]] = {
             "clap": build_burst_frames(CLAP_COLOR),
