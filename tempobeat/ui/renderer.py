@@ -450,10 +450,19 @@ class TempoBeatRenderer:
             self._draw_text(screen, label_txt, self.font_md, tcol, tag.centerx, tag.centery - 12, center=True)
             self._draw_text(screen, sub_txt, self.font_sm, tcol, tag.centerx, tag.centery + 14, center=True)
 
-            # Target pad on conveyor at JUDGE_X
+            # Target pad on conveyor at JUDGE_X (flashes brightly when triggered)
+            is_hit_lit = (
+                (lane_y == CLAP_LANE_Y and now < self._claw_anim_until)
+                or (lane_y == KNOCK_LANE_Y and now < self._press_anim_until)
+            )
             pad = pygame.Rect(JUDGE_X - 36, belt_rect.y - 4, 72, 14)
-            pygame.draw.rect(screen, lane_col, pad, border_radius=6)
+            pygame.draw.rect(screen, WHITE if is_hit_lit else lane_col, pad, border_radius=6)
             pygame.draw.rect(screen, INK, pad, width=2, border_radius=6)
+
+            # Exact hit target reticle & vertical guide line aligned with note center (JUDGE_X, lane_y - 10)
+            target_y = lane_y - 10
+            pygame.draw.line(screen, WHITE if is_hit_lit else lane_col, (JUDGE_X, target_y - 36), (JUDGE_X, belt_rect.bottom), 3)
+            pygame.draw.circle(screen, WHITE if is_hit_lit else lane_col, (JUDGE_X, target_y), 30, width=3)
 
         # Scroll notes right -> left riding on top of the conveyor belts
         span = TRACK_RIGHT - JUDGE_X - 42
@@ -536,6 +545,16 @@ class TempoBeatRenderer:
                 if out.judgement == JudgementType.GOOD and out.timing_hint != TimingOffsetHint.NONE:
                     hsurf = self.sprites.timing_surfaces[out.timing_hint.value]
                     screen.blit(hsurf, hsurf.get_rect(center=(JUDGE_X + 120, 224 + y_off)))
+            elif age < 0.35 and out.judgement == JudgementType.IGNORE:
+                self._draw_text(screen, "空打（未對準音符）", self.font_sm, MUTED_INK, JUDGE_X + 120, 195, center=True)
+
+        # 3-second preparation countdown overlay before music starts
+        if ctx.countdown_sec > 0:
+            cd_num = int(math.ceil(ctx.countdown_sec))
+            cd_box = pygame.Rect(SCREEN_WIDTH // 2 - 150, 165, 300, 96)
+            self._draw_card(screen, cd_box, KNOCK_COLOR, radius=18, shadow=5, border_w=3)
+            self._draw_text(screen, f"準備倒數  {cd_num}", self.font_lg, INK, cd_box.centerx, cd_box.centery - 10, center=True)
+            self._draw_text(screen, "雙手就位：F 拍手 / J 敲擊", self.font_sm, INK, cd_box.centerx, cd_box.centery + 24, center=True)
 
         # Detection indicator beside the judge line (shows CLAP / KNOCK / REJECT)
         det_box = pygame.Rect(TRACK_LEFT, 545, 340, 56)

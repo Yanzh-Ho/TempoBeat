@@ -6,13 +6,78 @@ from pathlib import Path
 
 import pygame
 
-from tempobeat.game.loop import GameLoop
+from tempobeat.game.loop import GameLoop, GameState
 from tempobeat.ui.renderer import TempoBeatRenderer
 from tempobeat.ui.theme import SCREEN_HEIGHT, SCREEN_WIDTH
 
 
+class PreviewGameLoop(GameLoop):
+    """UI 預覽用主迴圈：選歌後跳過 15 秒校正，改以 3 秒預備倒數進入遊玩。"""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.ctx.audio_offset = 0.0
+        self._pending_play_at: float | None = None
+        self._pending_audio: Path | None = None
+
+    def start_calibration(self, now: float) -> None:
+        selected_path = self.ctx.available_charts[self.ctx.selected_chart_index]
+        self.start_song(selected_path)
+
+    def start_song(self, chart_path: Path) -> None:
+        import time
+        from tempobeat.game.timeline import ChartTimeline
+        from tempobeat.shared.chart import load_chart
+
+        chart = load_chart(chart_path)
+        timeline = ChartTimeline(chart=chart, audio_offset=self.ctx.audio_offset)
+        now = time.monotonic()
+        lead_in = 3.0
+        timeline.start(now + lead_in)
+
+        audio_path = self.music_dir / chart.audio
+        target = audio_path
+        if not target.exists() and target.with_suffix(".mp3").exists():
+            target = target.with_suffix(".mp3")
+        if target.exists():
+            try:
+                pygame.mixer.music.load(str(target))
+            except pygame.error:
+                pass
+
+        self._pending_audio = target
+        self._pending_play_at = now + lead_in
+        self.ctx.countdown_sec = lead_in
+        self.ctx.timeline = timeline
+        self.ctx.last_judgement = None
+        self._finish_at = None
+        self.ctx.state = GameState.PLAYING
+
+    def step(self, pygame_events: list[pygame.event.Event], now: float | None = None) -> None:
+        import time
+
+        current_time = now if now is not None else time.monotonic()
+        if self.ctx.state == GameState.PLAYING and self._pending_play_at is not None:
+            rem = self._pending_play_at - current_time
+            if rem > 0:
+                self.ctx.countdown_sec = rem
+            else:
+                self.ctx.countdown_sec = 0.0
+                self._pending_play_at = None
+                if self._pending_audio is not None and self._pending_audio.exists():
+                    try:
+                        pygame.mixer.music.play()
+                    except pygame.error:
+                        pass
+                if self.ctx.timeline is not None:
+                    self.ctx.timeline.start(current_time)
+        super().step(pygame_events, now=now)
+
+
 def main() -> None:
+    pygame.mixer.pre_init(44100, -16, 2, 512)
     pygame.init()
+    pygame.key.stop_text_input()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     pygame.display.set_caption("TempoBeat — UI Preview (720p)")
 
@@ -48,7 +113,7 @@ def main() -> None:
         return time.monotonic()
 
     renderer = TempoBeatRenderer()
-    loop = GameLoop(
+    loop = PreviewGameLoop(
         screen=screen,
         hit_queue=None,
         chart_paths=chart_paths,

@@ -35,10 +35,10 @@ class ChartTimeline:
         self.song_start = now
 
     def get_song_time(self, now: float) -> float:
-        """計算目前歌曲經過秒數（絕不使用不準確的 get_pos()）。"""
+        """計算目前歌曲經過秒數（含 audio_offset 補償，與判定時間基準完全對齊）。"""
         if self.song_start is None:
             return 0.0
-        return now - self.song_start
+        return now - self.song_start - self.audio_offset
 
     def handle_hit(self, event: HitEvent) -> JudgeOutcome:
         """將打擊事件交給 JudgeEngine 進行判定。"""

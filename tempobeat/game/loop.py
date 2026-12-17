@@ -47,6 +47,7 @@ class GameContext:
     last_judgement: JudgeOutcome | None = None  # 供彈出判定文字與特效
     calibration: CalibrationSession | None = None
     timeline: ChartTimeline | None = None
+    countdown_sec: float = 0.0
 
     def __post_init__(self) -> None:
         if self.available_charts is None:
