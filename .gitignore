@@ -17,6 +17,11 @@ data/
 # Per-machine settings (e.g. calibrated audio_offset)
 settings.local.json
 
+# Secrets (score-sync token etc.): deployed over SSH, never committed
+.env
+*.env
+!*.env.example
+
 # Editors / OS
 .vscode/
 .idea/
