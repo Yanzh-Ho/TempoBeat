@@ -16,7 +16,7 @@ class PreviewGameLoop(GameLoop):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self.ctx.audio_offset = 0.0
+        self.ctx.audio_offset = -0.025
         self._pending_play_at: float | None = None
         self._pending_audio: Path | None = None
         self._last_countdown_beep: int | None = None
