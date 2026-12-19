@@ -341,7 +341,9 @@ class GameLoop:
                     events.append(self.hit_queue.get_nowait())
                 except queue.Empty:
                     break
-        events.extend(self.keyboard.process_pygame_events(pygame_events, now=now))
+        if self.ctx.state != GameState.AUTH:
+            # 登入畫面要打字，帳號或密碼裡的 K 不能切換鍵盤模式
+            events.extend(self.keyboard.process_pygame_events(pygame_events, now=now))
         self.ctx.keyboard_mode = self.keyboard.enabled
         return events
 

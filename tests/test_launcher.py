@@ -146,8 +146,8 @@ def test_missing_model_is_reported_and_enables_the_keyboard(tmp_path, headless, 
     assert "missing.joblib" in link.error
     assert game.ctx.keyboard_mode
 
-    # Reported once: the player can still turn the keyboard off with F2 afterwards.
-    game.step([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F2)])
+    # Reported once: the player can still turn the keyboard off with K afterwards.
+    game.step([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_k)])
     game.step([])
     assert not game.ctx.keyboard_mode
 

@@ -140,20 +140,6 @@ class TempoBeatRenderer:
         screen.blit(surf, rect)
         return rect
 
-    def _draw_header_bar(self, screen: pygame.Surface, ctx: GameContext, subtitle: str) -> None:
-        pygame.draw.rect(screen, INK, (0, 0, SCREEN_WIDTH, 56))
-        badge = pygame.Rect(20, 11, 34, 34)
-        pygame.draw.rect(screen, CLAP_COLOR, badge, border_radius=8)
-        self._draw_text(screen, "T", self.font_md, WHITE, badge.centerx, badge.centery, center=True)
-        self._draw_text(screen, "TempoBeat", self.font_md, WHITE, 64, 15)
-        self._draw_text(screen, subtitle, self.font_sm, (190, 198, 220), 210, 18)
-
-        mode_txt = "鍵盤模擬 [K]：F 拍手 / J 敲擊" if ctx.keyboard_mode else "麥克風偵測模式（[K] 切換鍵盤）"
-        mode_col = KNOCK_COLOR if ctx.keyboard_mode else PERFECT_COLOR
-        pill = pygame.Rect(SCREEN_WIDTH - 320, 12, 300, 32)
-        pygame.draw.rect(screen, (44, 50, 70), pill, border_radius=16)
-        self._draw_text(screen, mode_txt, self.font_sm, mode_col, pill.centerx, pill.centery, center=True)
-
     def render(self, screen: pygame.Surface, ctx: GameContext) -> None:
         now = time.monotonic()
         if ctx.state == GameState.TITLE:
@@ -394,6 +380,10 @@ class TempoBeatRenderer:
             txt_col = INK if (selected and accent == KNOCK_COLOR) else TEXT_PRIMARY
             self._draw_text(screen, "▶  拍桌兩下開始" if selected else "拍手→ / ←拍桌", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
 
+        if ctx.keyboard_mode:
+            hint = "鍵盤模式：← → 選歌  •  Enter 開始  •  遊玩時按 F 拍手、J 拍桌  •  K 關閉鍵盤模式"
+            self._draw_text(screen, hint, self.font_sm, KNOCK_COLOR, SCREEN_WIDTH // 2, 632, center=True)
+
     # ------------------------------------------------------------------
     # 3. CALIBRATION
     # ------------------------------------------------------------------
@@ -412,6 +402,8 @@ class TempoBeatRenderer:
         self._draw_card(screen, card, WHITE, radius=24, shadow=8)
 
         self._draw_text(screen, "請跟著節拍器穩定拍手或敲擊", self.font_lg, INK, 640, 175, center=True)
+        if ctx.keyboard_mode:
+            self._draw_text(screen, "鍵盤模式：跟著節拍按 F 或 J", self.font_md, CLAP_COLOR, 640, 216, center=True)
 
         # Visual metronome orb
         orb_col = KNOCK_COLOR if beat_idx < 0 else CLAP_COLOR
@@ -552,9 +544,9 @@ class TempoBeatRenderer:
 
         # Two horizontal factory conveyor belts (upper = CLAP grab ball, lower = KNOCK crush box)
         scroll = int((song_t * 280) % 48)
-        for lane_y, lane_col, label_txt, sub_txt in (
-            (CLAP_LANE_Y, CLAP_COLOR, "夾球", "拍手"),
-            (KNOCK_LANE_Y, KNOCK_COLOR, "壓箱", "拍桌"),
+        for lane_y, lane_col, label_txt, sub_txt, key_txt in (
+            (CLAP_LANE_Y, CLAP_COLOR, "夾球", "拍手", "F"),
+            (KNOCK_LANE_Y, KNOCK_COLOR, "壓箱", "拍桌", "J"),
         ):
             belt_h = 46
             belt_rect = pygame.Rect(TRACK_LEFT, lane_y + 12, TRACK_WIDTH, belt_h)
@@ -573,6 +565,8 @@ class TempoBeatRenderer:
             self._draw_card(screen, tag, lane_col, radius=14, shadow=3, border_w=3)
             tcol = WHITE if lane_col == CLAP_COLOR else INK
             self._draw_text(screen, label_txt, self.font_md, tcol, tag.centerx, tag.centery - 12, center=True)
+            if ctx.keyboard_mode:
+                sub_txt = f"{sub_txt} [{key_txt}]"
             self._draw_text(screen, sub_txt, self.font_sm, tcol, tag.centerx, tag.centery + 14, center=True)
 
             # Target pad on conveyor at JUDGE_X (flashes brightly when triggered)
@@ -690,7 +684,8 @@ class TempoBeatRenderer:
             cd_box = pygame.Rect(SCREEN_WIDTH // 2 - 150, 165, 300, 96)
             self._draw_card(screen, cd_box, KNOCK_COLOR, radius=18, shadow=5, border_w=3)
             self._draw_text(screen, f"準備倒數  {cd_num}", self.font_lg, INK, cd_box.centerx, cd_box.centery - 10, center=True)
-            self._draw_text(screen, "雙手就位：準備拍手 / 拍桌", self.font_sm, INK, cd_box.centerx, cd_box.centery + 24, center=True)
+            ready_txt = "準備按鍵：F 拍手 / J 拍桌" if ctx.keyboard_mode else "雙手就位：準備拍手 / 拍桌"
+            self._draw_text(screen, ready_txt, self.font_sm, INK, cd_box.centerx, cd_box.centery + 24, center=True)
 
         # Bottom full-width song progress bar (detection box removed)
         judged_cnt = sum(tl.judge_engine.judged)

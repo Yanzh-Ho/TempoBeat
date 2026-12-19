@@ -24,11 +24,11 @@ class KeyboardInputHandler:
     def __init__(
         self,
         enabled: bool = True,
-        toggle_key: int = pygame.K_F2,
+        toggle_key: int = pygame.K_k,
         key_map: dict[int, SoundLabel] | None = None,
     ) -> None:
         self.enabled: bool = enabled
-        self.toggle_key: int = toggle_key  # 按 F2 可隨時開關鍵盤備援模式
+        self.toggle_key: int = toggle_key  # 按 K 可隨時開關鍵盤備援模式
         self.key_map: dict[int, SoundLabel] = (
             dict(key_map) if key_map is not None else dict(DEFAULT_KEY_MAP)
         )

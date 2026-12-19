@@ -1055,3 +1055,47 @@ def test_renderer_draws_every_state(tmp_path: Path) -> None:
     for state in GameState:
         loop.ctx.state = state
         renderer.render(screen, loop.ctx)
+
+
+def test_typing_k_on_the_login_screen_does_not_toggle_keyboard_mode(tmp_path: Path) -> None:
+    """帳號或密碼裡的 K 只是文字；離開登入畫面後，K 才會開關鍵盤模式。"""
+    loop = _playing_loop(tmp_path)
+    loop._enter_auth()
+    loop.step([_key_event(pygame.K_k), pygame.event.Event(pygame.TEXTINPUT, text="k")], now=100.1)
+    assert loop.ctx.auth_username == "k"
+    assert loop.ctx.keyboard_mode
+
+    loop.ctx.state = GameState.SONG_SELECT
+    loop.step([_key_event(pygame.K_k)], now=100.2)
+    assert not loop.ctx.keyboard_mode
+
+
+def test_key_hints_are_drawn_only_in_keyboard_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """鍵盤模式才顯示 F／J 提示；用麥克風玩時不顯示。"""
+    from tempobeat.ui.renderer import TempoBeatRenderer
+
+    screen = pygame.display.set_mode((1280, 720), pygame.HIDDEN)
+    renderer = TempoBeatRenderer()
+    drawn: list[str] = []
+    draw_text = renderer._draw_text
+
+    def record(screen, text, *args, **kwargs):
+        drawn.append(text)
+        return draw_text(screen, text, *args, **kwargs)
+
+    monkeypatch.setattr(renderer, "_draw_text", record)
+    loop = _playing_loop(tmp_path)
+    loop.start_calibration(now=200.0)
+
+    hints = {
+        GameState.SONG_SELECT: "鍵盤模式：",
+        GameState.CALIBRATION: "鍵盤模式：",
+        GameState.PLAYING: "拍手 [F]",
+    }
+    for keyboard_mode in (True, False):
+        loop.ctx.keyboard_mode = keyboard_mode
+        for state, hint in hints.items():
+            loop.ctx.state = state
+            drawn.clear()
+            renderer.render(screen, loop.ctx)
+            assert any(text.startswith(hint) for text in drawn) == keyboard_mode, state
