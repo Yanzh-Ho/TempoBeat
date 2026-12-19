@@ -25,6 +25,16 @@ if [ -f deploy/pi.env ]; then
     mv /etc/tempobeat/.env.new /etc/tempobeat/.env"'
 fi
 
-# 4. 重啟，10 秒後確認還活著，失敗就印 log
-ssh "$PI" 'sudo -n systemctl restart tempobeat && sleep 10 &&
-  systemctl is-active tempobeat || { sudo -n journalctl -u tempobeat -n 30 --no-pager; exit 1; }'
+# 4. 重啟，20 秒後確認還是同一個 process。不能只看 is-active：一直崩潰重啟的服務，
+#    檢查的瞬間也可能是 active
+echo "重啟服務，20 秒後檢查"
+ssh "$PI" '
+  pid() { systemctl show -p MainPID --value tempobeat; }
+  if sudo -n systemctl restart tempobeat && before=$(pid) && sleep 20 &&
+    [ "$before" != 0 ] && [ "$before" = "$(pid)" ]; then
+    echo "部署成功：遊戲已連續執行 20 秒"
+  else
+    echo "部署失敗：遊戲沒有持續執行，最後 30 行 log：" >&2
+    sudo -n journalctl -u tempobeat -n 30 --no-pager >&2
+    exit 1
+  fi'
