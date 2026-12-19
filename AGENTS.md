@@ -10,7 +10,7 @@ TempoBeat：在 Raspberry Pi 3B 上執行的節奏遊戲，玩家用拍手和敲
 ## 硬性規則
 
 1. **所有功能都在 Pi 3B 上執行**（64-bit Raspberry Pi OS、1GB RAM、CPU 很弱）。不能依賴筆電或網路服務。
-2. **Python 版本以 Pi 上的版本為準**，程式碼至少要相容 Python 3.11。不要使用 3.12 以後才有的語法，例如 `type X = ...`、PEP 695 泛型。
+2. **Python 版本以 Pi 上的版本為準**，最低版本是 Python 3.12（scikit-learn 1.10.0 的要求）。不要使用 3.13 以後才有的語法，例如型別參數預設值（PEP 696）、t-string（PEP 750）。
 3. **遊戲使用 `pygame-ce`**，不是 `pygame`。
 4. **Pi 上執行的程式不能 import** `librosa`、`numba`、`torch`、`tensorflow`。特徵用 numpy 實作。
 5. **時間戳一律使用 `time.monotonic()`。** `HitEvent.t` 是打擊實際發生的時間（從 callback 的時間資訊加上樣本位置回推），不是分類完成的時間。不要使用 `pygame.mixer.music.get_pos()`。

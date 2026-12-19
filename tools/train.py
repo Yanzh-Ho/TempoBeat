@@ -178,8 +178,8 @@ def main(argv: list[str] | None = None) -> int:
     import joblib
     import sklearn
 
-    # SVC(probability=True) is deprecated from scikit-learn 1.9. The version the
-    # Pi can run (Python 3.11?) is not pinned yet; revisit once A pins it.
+    # SVC(probability=True) is deprecated from scikit-learn 1.9 but still works
+    # in the pinned 1.10.0 (requirements.txt); revisit before upgrading.
     warnings.filterwarnings("ignore", message=".*probability.*", category=FutureWarning)
 
     data = Dataset(args.segments_dir, normalize, post_onset_s)
