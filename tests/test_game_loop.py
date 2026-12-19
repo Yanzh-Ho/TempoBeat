@@ -14,6 +14,7 @@ import pytest
 
 from tempobeat.game.calibration import MIN_CALIBRATION_HITS
 from tempobeat.game.judge import GOOD_WINDOW, MISS_GRACE, JudgementType
+from tempobeat.game.leaderboard import LeaderboardStore
 from tempobeat.game.loop import RESULT_MUSIC_FADEOUT_MS, GameLoop, GameState
 from tempobeat.shared.events import HitEvent, SoundLabel
 
@@ -24,6 +25,15 @@ def _init_headless_pygame() -> None:
     pygame.init()
     yield
     pygame.quit()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_leaderboard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """GameLoop 預設會建立排行榜資料庫；測試時改放暫存目錄，不寫進家目錄。"""
+    monkeypatch.setattr(
+        "tempobeat.game.loop.LeaderboardStore",
+        lambda: LeaderboardStore(tmp_path / "leaderboard.db"),
+    )
 
 
 def _write_test_chart(
@@ -540,7 +550,8 @@ def test_stop_music_called_on_result_calibration_and_quit(
     assert stop_calls == [0, RESULT_MUSIC_FADEOUT_MS]
 
     # 回選歌後再次進入 CALIBRATION：應再次立即停止音樂，避免與節拍器重疊
-    loop.step([_key_event(pygame.K_RETURN)], now=103.7)
+    # （結算畫面前 1 秒不接受離開，所以等到 104.6 才按）
+    loop.step([_key_event(pygame.K_RETURN)], now=104.6)
     assert loop.ctx.state == GameState.SONG_SELECT
     now_box[0] = 103.8
     loop.step([_key_event(pygame.K_RETURN)], now=103.8)
@@ -928,3 +939,119 @@ def test_miss_then_immediate_next_hit_keeps_perfect_across_frames(
     loop.step([], now=101.0 + GOOD_WINDOW + MISS_GRACE + 0.05)
     assert loop.ctx.last_judgement == perfect_outcome
     assert loop.ctx.timeline.judge_engine.tracker.miss_count == 1
+
+
+def _playing_loop(tmp_path: Path, **kwargs) -> GameLoop:
+    """建立一個從 now=100.0 開始遊玩的 GameLoop（音符在 101.0 拍手、102.0 敲擊）。"""
+    loop = GameLoop(
+        screen=pygame.Surface((1280, 720)),
+        hit_queue=None,
+        chart_paths=[_write_test_chart(tmp_path)],
+        music_dir=tmp_path,
+        start_in_keyboard_mode=True,
+        play_music_fn=lambda _path: 100.0,
+        stop_music_fn=lambda _ms: None,
+        **kwargs,
+    )
+    loop.ctx.audio_offset = 0.0
+    assert loop.start_song(loop.ctx.available_charts[0])
+    return loop
+
+
+def test_pause_freezes_song_time_and_judging(tmp_path: Path) -> None:
+    """暫停期間不會產生 MISS，恢復後音符時間往後順延。"""
+    loop = _playing_loop(tmp_path)
+    loop.step([_key_event(pygame.K_p)], now=100.5)
+    assert loop.ctx.paused
+    loop.step([], now=109.0)
+    assert loop.ctx.last_judgement is None
+
+    loop.step([_key_event(pygame.K_p)], now=110.5)  # 暫停 10 秒
+    assert not loop.ctx.paused
+    loop.step([_key_event(pygame.K_f)], now=111.0)
+    assert loop.ctx.last_judgement.judgement == JudgementType.PERFECT
+
+
+def test_failed_restart_from_pause_returns_to_song_select_unpaused(tmp_path: Path) -> None:
+    """暫停後按 R 重新開始但載入失敗時，退回選歌並解除暫停。"""
+    loop = _playing_loop(tmp_path)
+    loop.step([_key_event(pygame.K_p)], now=100.5)
+    loop.ctx.available_charts[0].unlink()
+    loop.step([_key_event(pygame.K_r)], now=101.0)
+    assert loop.ctx.state == GameState.SONG_SELECT
+    assert not loop.ctx.paused
+    assert loop.ctx.error_message
+
+
+def test_result_records_score_for_logged_in_user(tmp_path: Path) -> None:
+    """登入的玩家打完一首歌，結算時成績只寫入排行榜一次。"""
+    store = LeaderboardStore(tmp_path / "scores.db")
+    assert store.register_user("Player", "secret")[0]
+    loop = _playing_loop(tmp_path, leaderboard_store=store)
+    loop.ctx.current_user = "Player"
+
+    loop.step([_key_event(pygame.K_f)], now=101.0)
+    loop.step([_key_event(pygame.K_j)], now=102.0)
+    loop.step([], now=102.0 + loop.finish_delay_sec)
+    loop.step([], now=102.1 + loop.finish_delay_sec)
+    assert loop.ctx.state == GameState.RESULT
+    assert loop.ctx.last_rank == 1
+
+    entries = store.get_top_scores("Integration Test Song")
+    assert len(entries) == 1
+    assert (entries[0].username, entries[0].stars, entries[0].max_combo) == ("Player", 3, 2)
+    assert entries[0].score == loop.ctx.timeline.judge_engine.tracker.score
+
+
+@pytest.mark.parametrize("create_audio", [True, False])
+def test_double_knock_confirms_song_only_when_audio_exists(tmp_path: Path, create_audio: bool) -> None:
+    """雙擊敲擊選歌也要先檢查音檔：缺檔時留在選歌畫面並顯示錯誤。"""
+    hits: queue.Queue[HitEvent] = queue.Queue()
+    loop = GameLoop(
+        screen=pygame.Surface((1280, 720)),
+        hit_queue=hits,
+        chart_paths=[_write_test_chart(tmp_path, create_audio=create_audio)],
+        music_dir=tmp_path,
+        stop_music_fn=lambda _ms: None,
+    )
+    loop.ctx.state = GameState.SONG_SELECT
+    for t in (10.0, 10.3):
+        hits.put(HitEvent(t=t, label=SoundLabel.KNOCK, conf=0.9))
+    loop.step([], now=10.35)
+    if create_audio:
+        assert loop.ctx.state == GameState.CALIBRATION
+    else:
+        assert loop.ctx.state == GameState.SONG_SELECT
+        assert loop.ctx.error_message
+
+
+def test_preview_starts_song_without_audio_file(tmp_path: Path) -> None:
+    """UI 預覽程式缺少音檔時仍可無聲遊玩，不會被音檔檢查擋下。"""
+    from tempobeat.ui.__main__ import PreviewGameLoop
+
+    loop = PreviewGameLoop(
+        screen=pygame.Surface((1280, 720)),
+        hit_queue=None,
+        chart_paths=[_write_test_chart(tmp_path, create_audio=False)],
+        music_dir=tmp_path,
+    )
+    loop.ctx.state = GameState.SONG_SELECT
+    loop.step([_key_event(pygame.K_RETURN)], now=10.0)
+    assert loop.ctx.state == GameState.PLAYING
+
+
+def test_renderer_draws_every_state(tmp_path: Path) -> None:
+    """每個畫面（含暫停）都能畫出來，不會因為 GameContext 欄位不合而出錯。"""
+    from tempobeat.ui.renderer import TempoBeatRenderer
+
+    screen = pygame.display.set_mode((1280, 720), pygame.HIDDEN)
+    renderer = TempoBeatRenderer()
+    loop = _playing_loop(tmp_path)
+    loop.step([_key_event(pygame.K_f)], now=101.0)
+    renderer.render(screen, loop.ctx)
+    loop.pause_game(101.2)
+    renderer.render(screen, loop.ctx)
+    loop.start_calibration(now=200.0)
+    for state in GameState:
+        loop.ctx.state = state
+        renderer.render(screen, loop.ctx)

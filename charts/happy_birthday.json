@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "title": "Happy Birthday",
+  "artist": "Traditional",
+  "audio": "happy_birthday.ogg",
+  "bpm": 100,
+  "beats_per_bar": 3,
+  "offset_ms": 1800,
+  "notes": [
+    {"beat": 0, "type": "clap"},
+    {"beat": 3, "type": "clap"},
+    {"beat": 6, "type": "clap"},
+    {"beat": 9, "type": "clap"},
+    {"beat": 12, "type": "knock"},
+    {"beat": 15, "type": "clap"},
+    {"beat": 18, "type": "knock"},
+    {"beat": 21, "type": "clap"},
+    {"beat": 24, "type": "clap"},
+    {"beat": 27, "type": "knock"},
+    {"beat": 29, "type": "knock"},
+    {"beat": 30, "type": "knock"},
+    {"beat": 33, "type": "clap"},
+    {"beat": 35, "type": "clap"},
+    {"beat": 36, "type": "clap"},
+    {"beat": 39, "type": "knock"},
+    {"beat": 41, "type": "knock"},
+    {"beat": 42, "type": "knock"},
+    {"beat": 45, "type": "clap"}
+  ]
+}
