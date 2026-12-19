@@ -259,6 +259,51 @@ def test_timeline_visible_notes_and_progression() -> None:
     assert tl.judge_engine.is_finished is True
 
 
+@pytest.mark.parametrize("audio_offset", [0.15, -0.05])
+def test_timeline_visual_and_judgement_aligned_with_audio_offset(
+    audio_offset: float,
+) -> None:
+    """驗證 audio_offset 為正/負值時，畫面音符到達判定線與判定對齊，且 MISS 只扣一次 offset。"""
+    chart = Chart(
+        title="Offset Alignment Test",
+        artist=None,
+        audio="test.ogg",
+        bpm=120.0,
+        beats_per_bar=4,
+        offset_ms=0.0,
+        notes=(
+            Note(time=1.0, label=SoundLabel.CLAP, beat=2.0),
+            Note(time=2.0, label=SoundLabel.KNOCK, beat=4.0),
+        ),
+    )
+    song_start = 100.0
+    tl = ChartTimeline(chart=chart, audio_offset=audio_offset)
+    tl.start(now=song_start)
+
+    # 第一顆音符在 time_until_hit == 0 的時刻打擊，應為 PERFECT 且 delta 約 0
+    hit_now = song_start + chart.notes[0].time + audio_offset
+    visible = tl.get_visible_notes(now=hit_now)
+    note0_visible = [v for v in visible if v.index == 0]
+    assert len(note0_visible) == 1
+    assert note0_visible[0].time_until_hit == pytest.approx(0.0)
+
+    outcome = tl.handle_hit(HitEvent(t=hit_now, label=SoundLabel.CLAP, conf=1.0))
+    assert outcome.judgement == JudgementType.PERFECT
+    assert outcome.note_index == 0
+    assert outcome.delta == pytest.approx(0.0)
+
+    # 第二顆音符漏打：MISS 宣告時間只扣一次 offset（song_start + note.time + offset + GOOD_WINDOW + MISS_GRACE 前後）
+    miss_boundary = song_start + chart.notes[1].time + audio_offset + GOOD_WINDOW + MISS_GRACE
+    assert tl.update(now=miss_boundary - 0.001) == []
+    assert tl.update(now=miss_boundary) == []
+    assert tl.judge_engine.judged[1] is False
+
+    misses = tl.update(now=miss_boundary + 0.001)
+    assert len(misses) == 1
+    assert misses[0].judgement == JudgementType.MISS
+    assert misses[0].note_index == 1
+
+
 def test_keyboard_handler_toggle_and_mapping() -> None:
     """驗證 F2 切換鍵盤備援開關，以及 F/J 鍵正確產生 CLAP/KNOCK 事件。"""
     handler = KeyboardInputHandler(enabled=False, toggle_key=pygame.K_F2)

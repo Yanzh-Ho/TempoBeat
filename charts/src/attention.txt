@@ -1,0 +1,48 @@
+# Attention 譜面原稿。改完執行：python tools/gen_chart.py charts/src/attention.txt
+# 拍點：100 BPM 固定；第 0 小節第一拍在 1.700s。開頭 0.5s、1.1s 兩拍是弱起（第 -1 小節後半）。
+# 音檔：剪成 0:00–1:07.85，最後 1.5 秒淡出。
+# 一行一小節，每小節 16 格 = 十六分音符（空白隔開四拍）。C = 拍手、K = 敲擊、. = 空。
+# 照使用者錄的打法：前奏 0.5–8.9s 錄音 1；主歌 8.9–47.3s 錄音 2；副歌 47.3s 起錄音 3。
+title: Attention
+artist: Charlie Puth
+audio: attention.ogg
+bpm: 100
+beats_per_bar: 4
+offset_ms: 1700
+start_bar: -1
+min_gap_s: 0
+switch_gap_beats: 0
+clap_only_bars: 0
+
+# --- 第 -1 小節：前奏（錄音 1）
+| . . . .  . . . .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+# --- 第 3 小節：主歌（錄音 2）
+| C . . .  . . . .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . . .  . . . . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . K .  K . K . |
+| C . K .  K . K .  C . . .  . . . . |
+| C . . .  K . K .  C . . .  K . K . |
+| C . . .  K . K .  C . . .  K . K . |
+| C . . .  K . K .  C . . .  K . K . |
+| C . . .  K . K .  C . . .  . . . . |
+| C . . .  K . K .  C . . .  K . K . |
+| C . . .  K . K .  C . . .  K . K . |
+| C . . .  K . K .  C . . .  K . K . |
+| C . . .  . . . .  . . . .  . . . . |
+# --- 第 19 小節：副歌（錄音 3）
+| . . . .  . . . .  C . K K  . K K . |
+| C . K K  . K K .  C . K K  . K K . |
+| C . . .  K . . .  C . . .  K . . . |
+| C . K K  . K K .  C . . .  K . . . |
+| C . K K  . K K .  C . K K  . K K . |
+| C . K K  . K K .  C . K K  . K K . |
+| C . . .  K . . .  C . . .  K . . . |
+| C . . .  K . . .  C . . .  C . . . |
+| C . . .  . . . .  . . . .  . . . . |
