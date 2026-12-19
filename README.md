@@ -34,7 +34,7 @@
 - **[pygame-ce](https://pyga.me/)**：遊戲畫面、鍵盤輸入和音樂播放。
 - **multiprocessing**（Python 內建）：把音訊和遊戲分成兩個 process，畫面卡頓時不會影響打擊偵測。
 - **SQLite**（Python 內建）：儲存帳號和本機排行榜。
-- **周邊服務（開發中）**：Docker Compose、Nginx、Prometheus、Grafana、systemd、ufw。
+- **周邊服務（開發中）**：Docker Compose、Nginx、Prometheus、Grafana、systemd、nftables。
 
 ## 執行流程
 - **環境與硬體準備**：接上麥克風，擺好麥克風和敲擊板，確認麥克風沒有靜音，再啟動遊戲。

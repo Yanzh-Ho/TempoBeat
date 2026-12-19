@@ -193,7 +193,7 @@ flowchart LR
     LDB --> SYNC["同步執行緒"]
     EXP["node_exporter :9100<br/>自訂 exporter :9101"]
     SVC["systemd：tempobeat.service<br/>專用使用者 tempobeat"]
-    FW1["ufw：只開 22、9100、9101"]
+    FW1["nftables：只開 22、9100、9101"]
   end
   subgraph LAPTOP["筆電：Docker Compose"]
     direction TB
@@ -201,7 +201,7 @@ flowchart LR
     API --> DB[("SQLite<br/>中央排行榜")]
     NGINX --> GRAF["Grafana"]
     GRAF --> PROM["Prometheus"]
-    FW2["ufw：只開 80"]
+    FW2["nftables：只開 80"]
   end
   PHONE["觀眾手機的瀏覽器"]
   DEV["開發者"]
@@ -266,10 +266,12 @@ flowchart TD
 
 #### 防火牆
 
+兩台都用原生的 nftables，規則寫在自己的 table（`inet tempobeat`），不使用 `flush ruleset`，以免清掉 Tailscale 或 Docker 的規則。
+
 | 主機 | 允許進入 | 備註 |
 |---|---|---|
-| Pi | `22/tcp`、`9100/tcp`、`9101/tcp`，只接受熱點網段 | 其他預設拒絕 |
-| 筆電 | `80/tcp`，只接受熱點網段 | 其他預設拒絕。**Docker 發布的 port 會繞過 ufw**，要另外處理，例如只把 port 綁在熱點網卡的 IP 上，或在 `DOCKER-USER` chain 加規則 |
+| Pi | `22/tcp`、`9100/tcp`、`9101/tcp`，只接受從 `wlan0` 進來的私有 IP | 其他預設拒絕，ping 和 mDNS（`pi.local`）除外。規則不寫死網段，換熱點不用改。開發期間另外允許從 Tailscale 連 `22/tcp`，demo 前移除。規則檔：`deploy/firewall/pi.nft` |
+| 筆電 | `80/tcp`，只接受熱點網段 | 其他預設拒絕。**Docker 發布的 port 走 `forward`，`input` 的規則擋不到**，要另外處理，例如只把 port 綁在熱點網卡的 IP 上，或在自己的 table 加一個 `forward` chain |
 
 #### 熱點和 IP
 
@@ -390,7 +392,7 @@ flowchart TD
 | 使用者與權限 | 專用使用者 `tempobeat`：沒有 sudo，只加入 `audio`、`video` 群組；`.env` 權限 `600`；最小權限原則 | A、E |
 | SSH、遠端連線與傳輸 | 金鑰登入、關掉密碼登入；用 rsync 部署，透過 SSH 推送 `.env` | E |
 | TCP/IP | 熱點網段和 DHCP；部署圖上每條連線都標出 port 和協定 | E |
-| Firewall | 兩台都用 ufw（後端是 nftables），預設拒絕進入、只開必要的 port；處理 Docker 繞過 ufw 的問題 | A |
+| Firewall | 兩台都用 nftables，預設拒絕進入、只開必要的 port；處理 Docker 發布的 port 不經過 `input` 的問題 | A |
 | Web server | Nginx：靜態排行榜網頁、反向代理到 API 和 Grafana、rate limit | E |
 | Docker、Docker Compose | 筆電上所有的周邊服務 | E、A |
 | Monitoring | node_exporter、自訂 exporter、Prometheus、Grafana；觀察 Pi 3B 的 CPU、溫度、降頻、FPS | A |
