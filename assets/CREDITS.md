@@ -22,7 +22,9 @@ repo 根目錄的 [LICENSE](../LICENSE)（MIT）只涵蓋組員自己做的東�
 
 | 素材 | 作者或來源 | 用途 | 備註 |
 |---|---|---|---|
-| INMU KING（修正版） | YAJU-MC | 遊戲曲目 | [YouTube](https://www.youtube.com/watch?v=RkcI7ase0H0)；不是我們的作品，不散布 |
+| INMU KING（修正版，剪輯版） | YAJU-MC | 遊戲曲目 | [YouTube](https://www.youtube.com/watch?v=RkcI7ase0H0)；不是我們的作品，不散布 |
+| APT.（剪輯版） | ROSÉ & Bruno Mars | 遊戲曲目 | [YouTube](https://www.youtube.com/watch?v=ekr2nIex040)；不是我們的作品，不散布 |
+| Attention（剪輯版） | Charlie Puth | 遊戲曲目 | [YouTube](https://www.youtube.com/watch?v=nfs8NYg7yQM)；不是我們的作品，不散布 |
 
 ## 組員自製（適用 MIT）
 
