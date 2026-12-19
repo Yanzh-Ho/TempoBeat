@@ -2,7 +2,7 @@
 name = "tempobeat"
 version = "0.1.0"
 description = "Raspberry Pi rhythm game played by clapping and knocking"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
