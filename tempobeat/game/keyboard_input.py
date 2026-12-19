@@ -1,5 +1,5 @@
 """Keyboard input simulator / fallback for TempoBeat (DESIGN.md §2.5, §3.4).
-提供開發階段模擬輸入，以及 Demo 現場麥克風故障時的隱藏鍵盤備援（F=拍手, J=敲擊）。
+F=拍手、J=敲擊，隨時都能用：開發階段的模擬輸入，也是 Demo 現場麥克風故障時的備援。
 """
 
 from __future__ import annotations
@@ -23,20 +23,11 @@ class KeyboardInputHandler:
 
     def __init__(
         self,
-        enabled: bool = True,
-        toggle_key: int = pygame.K_F2,
         key_map: dict[int, SoundLabel] | None = None,
     ) -> None:
-        self.enabled: bool = enabled
-        self.toggle_key: int = toggle_key  # 按 F2 可隨時開關鍵盤備援模式
         self.key_map: dict[int, SoundLabel] = (
             dict(key_map) if key_map is not None else dict(DEFAULT_KEY_MAP)
         )
-
-    def toggle(self) -> bool:
-        """切換鍵盤模式開關並回傳最新狀態。"""
-        self.enabled = not self.enabled
-        return self.enabled
 
     def process_pygame_events(
         self,
@@ -47,11 +38,6 @@ class KeyboardInputHandler:
         hit_events: list[HitEvent] = []
         for ev in events:
             if ev.type != pygame.KEYDOWN:
-                continue
-            if ev.key == self.toggle_key:
-                self.toggle()
-                continue
-            if not self.enabled:
                 continue
             label = self.key_map.get(ev.key)
             if label is not None:

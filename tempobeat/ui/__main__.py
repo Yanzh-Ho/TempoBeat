@@ -1,4 +1,4 @@
-"""Standalone keyboard-mode preview runner for the TempoBeat UI."""
+"""Standalone keyboard-only preview runner for the TempoBeat UI."""
 
 from __future__ import annotations
 
@@ -163,7 +163,6 @@ def main() -> None:
         chart_paths=chart_paths,
         music_dir=root / "assets" / "music",
         renderer=renderer,
-        start_in_keyboard_mode=True,
         play_music_fn=_silent_play,
         require_auth=True,
     )

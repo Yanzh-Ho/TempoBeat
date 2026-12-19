@@ -132,24 +132,24 @@ def test_hits_from_the_audio_process_are_judged_by_the_game(tmp_path, headless, 
     assert game.ctx.last_judgement.judgement == JudgementType.PERFECT
 
 
-def test_missing_model_is_reported_and_enables_the_keyboard(tmp_path, headless, start_link) -> None:
+def test_missing_model_is_reported_and_turns_the_microphone_off(tmp_path, headless, start_link) -> None:
     """Runs the real worker: it fails on the model before opening any microphone."""
     missing = tmp_path / "missing.joblib"
     link = start_link(model_path=missing)
     game = _game(tmp_path, link)
-    assert not game.keyboard.enabled
+    assert game.ctx.mic_on
 
     deadline = time.monotonic() + PROCESS_TIMEOUT_S
     while link.error is None and time.monotonic() < deadline:
         game.step([])
         time.sleep(0.02)
     assert "missing.joblib" in link.error
-    assert game.ctx.keyboard_mode
+    assert not game.ctx.mic_available
 
-    # Reported once: the player can still turn the keyboard off with F2 afterwards.
-    game.step([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F2)])
-    game.step([])
-    assert not game.ctx.keyboard_mode
+    # S cannot turn a broken microphone back on; the keyboard still works.
+    game.step([pygame.event.Event(pygame.KEYDOWN, key=key) for key in (pygame.K_s, pygame.K_f)])
+    assert not game.ctx.mic_on
+    assert game.ctx.last_detection.label == SoundLabel.CLAP
 
 
 def test_worker_exception_and_crash_are_both_reported(start_link) -> None:

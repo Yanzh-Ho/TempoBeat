@@ -2,10 +2,10 @@
 
     python -m tempobeat                      # 用預設麥克風
     python -m tempobeat --device "Seiren"    # 指定麥克風（編號或名稱的一部分）
-    python -m tempobeat --keyboard           # 不開麥克風，F 拍手、J 敲擊
+    python -m tempobeat --keyboard           # 不開麥克風，只用鍵盤
 
-麥克風或模型有問題時，遊戲會顯示原因並改用鍵盤模式。只想看畫面、跳過校正時，
-用 UI 預覽程式：python -m tempobeat.ui
+鍵盤 F 拍手、J 敲擊隨時都能用；按 S 開關麥克風。麥克風或模型有問題時，遊戲會顯示原因，
+仍然可以用鍵盤玩。只想看畫面、跳過校正時，用 UI 預覽程式：python -m tempobeat.ui
 """
 
 from __future__ import annotations
@@ -57,8 +57,8 @@ class TempoBeatGame(GameLoop):
     def _check_audio(self) -> None:
         error = self.audio.poll_error() if self.audio else None
         if error is not None:
-            self.keyboard.enabled = True
-            print(f"麥克風無法使用，改用鍵盤模式：{error}", file=sys.stderr)
+            self.disable_mic()
+            print(f"麥克風無法使用，請用鍵盤玩：{error}", file=sys.stderr)
 
     def _update_lead_in(self, now: float) -> None:
         timeline = self.ctx.timeline
@@ -95,7 +95,7 @@ class NoticeRenderer:
         if ctx.state == GameState.CALIBRATION and ctx.calibration_retry_needed:
             return "有效的拍數太少，請再跟著節拍器拍一次"
         if self.audio and self.audio.error:
-            return f"麥克風無法使用，已改用鍵盤（F 拍手、J 敲擊）：{self.audio.error}"
+            return f"麥克風無法使用，請用鍵盤（F 拍手、J 敲擊）：{self.audio.error}"
         return None
 
     def _banner(self, text: str) -> pygame.Surface:
@@ -122,7 +122,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m tempobeat", description="TempoBeat 節奏遊戲")
     parser.add_argument("--device", help="麥克風的編號或名稱的一部分（預設：系統的預設麥克風）")
     parser.add_argument("--model", type=Path, default=ROOT / MODEL_PATH, help="分類器模型檔")
-    parser.add_argument("--keyboard", action="store_true", help="不開麥克風，用鍵盤玩（F 拍手、J 敲擊）")
+    parser.add_argument("--keyboard", action="store_true", help="不開麥克風，只用鍵盤玩（F 拍手、J 敲擊）")
     args = parser.parse_args(argv)
     if args.device is not None and args.device.isdigit():
         args.device = int(args.device)
@@ -146,7 +146,6 @@ def main(argv: list[str] | None = None) -> int:
             chart_paths=find_charts(ROOT / "charts"),
             music_dir=ROOT / "assets" / "music",
             renderer=NoticeRenderer(TempoBeatRenderer(), audio),
-            start_in_keyboard_mode=args.keyboard,
             require_auth=True,
         )
         game.run()

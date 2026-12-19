@@ -304,18 +304,12 @@ def test_timeline_visual_and_judgement_aligned_with_audio_offset(
     assert misses[0].note_index == 1
 
 
-def test_keyboard_handler_toggle_and_mapping() -> None:
-    """驗證 F2 切換鍵盤備援開關，以及 F/J 鍵正確產生 CLAP/KNOCK 事件。"""
-    handler = KeyboardInputHandler(enabled=False, toggle_key=pygame.K_F2)
-
-    ev_f = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f)
-    ev_j = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_j)
-    ev_toggle = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F2)
-
-    assert handler.process_pygame_events([ev_f, ev_j], now=5.0) == []
-
-    hits = handler.process_pygame_events([ev_toggle, ev_f, ev_j], now=5.5)
-    assert handler.enabled is True
-    assert len(hits) == 2
-    assert hits[0] == HitEvent(t=5.5, label=SoundLabel.CLAP, conf=1.0)
-    assert hits[1] == HitEvent(t=5.5, label=SoundLabel.KNOCK, conf=1.0)
+def test_keyboard_handler_mapping() -> None:
+    """驗證 F/J 鍵正確產生 CLAP/KNOCK 事件，其他按鍵沒有作用。"""
+    handler = KeyboardInputHandler()
+    keys = (pygame.K_s, pygame.K_f, pygame.K_j)
+    events = [pygame.event.Event(pygame.KEYDOWN, key=key) for key in keys]
+    assert handler.process_pygame_events(events, now=5.5) == [
+        HitEvent(t=5.5, label=SoundLabel.CLAP, conf=1.0),
+        HitEvent(t=5.5, label=SoundLabel.KNOCK, conf=1.0),
+    ]
