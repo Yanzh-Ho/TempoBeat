@@ -1134,3 +1134,26 @@ def test_key_hints_and_microphone_status_are_drawn(tmp_path: Path, monkeypatch: 
             renderer.render(screen, loop.ctx)
             assert any(hint in text for text in drawn), state
             assert any(status in text for text in drawn), (state, status)
+
+
+@pytest.mark.parametrize("state", [GameState.TITLE, GameState.RESULT])
+@pytest.mark.parametrize("use_mic", [True, False])
+def test_double_knock_works_like_enter(tmp_path: Path, state: GameState, use_mic: bool) -> None:
+    """標題和結算畫面：敲桌兩下等於按 Enter；只敲一下，或兩下隔太久，都不算。"""
+    loop = _mic_loop(tmp_path)
+    loop.ctx.state = state
+
+    def knock(t: float) -> None:
+        if use_mic:
+            loop.hit_queue.put(HitEvent(t=t, label=SoundLabel.KNOCK, conf=0.9))
+            loop.step([], now=t)
+        else:
+            loop.step([_key_event(pygame.K_j)], now=t)
+
+    knock(100.0)
+    knock(100.0 + loop.double_knock_window_sec + 0.1)
+    assert loop.ctx.state == state
+    knock(110.0)
+    assert loop.ctx.state == state
+    knock(110.3)
+    assert loop.ctx.state == GameState.SONG_SELECT

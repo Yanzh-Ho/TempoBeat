@@ -201,7 +201,7 @@ class TempoBeatRenderer:
         btn_col = CLAP_COLOR if pulse > 0.35 else (76, 126, 240)
         start_btn = pygame.Rect(450, 526, 380, 52)
         self._draw_card(screen, start_btn, btn_col, radius=14, shadow=4, border_w=3)
-        self._draw_text(screen, "按 Enter 或 Space 開始選歌", self.font_md, WHITE, start_btn.centerx, start_btn.centery, center=True)
+        self._draw_text(screen, "拍桌兩下或按 Enter 開始選歌", self.font_md, WHITE, start_btn.centerx, start_btn.centery, center=True)
 
         # ------------------------------------------------------------------
     # 1B. AUTH (LOGIN / REGISTER)
@@ -869,4 +869,4 @@ class TempoBeatRenderer:
 
         btn = pygame.Rect(450, 540, 380, 52)
         self._draw_card(screen, btn, CLAP_COLOR, radius=14, shadow=4, border_w=3)
-        self._draw_text(screen, "按 Enter 或 Space 返回選歌", self.font_md, WHITE, btn.centerx, btn.centery, center=True)
+        self._draw_text(screen, "拍桌兩下或按 Enter 返回選歌", self.font_md, WHITE, btn.centerx, btn.centery, center=True)
