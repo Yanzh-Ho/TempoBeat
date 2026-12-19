@@ -88,6 +88,13 @@ def test_detect_onsets_respects_refractory_period():
     assert abs(onsets[0] / SR - 0.50) <= 0.005
 
 
+def test_detect_onsets_finds_both_hits_of_a_fast_pair():
+    """Charts have notes 150 ms apart; a player 20 ms early must still get both."""
+    audio = _synthetic_recording([0.50, 0.63], duration_s=2.0, sr=SR, seed=2)
+    onsets = segment.detect_onsets(audio, SR)
+    np.testing.assert_allclose(onsets / SR, [0.50, 0.63], atol=0.005)
+
+
 # --- tools/segment.py: cut_windows --------------------------------------------
 
 
