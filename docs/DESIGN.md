@@ -146,7 +146,7 @@ Seiren V3 Mini ──USB──▶ 音訊 process（A、B）
 
 - 兩個 process 分開，是為了避免 Python 的 GIL 讓畫面卡頓影響 onset 偵測。
 - 判定用的是事件裡的 `t`（onset 發生的時間），不是分類完成的時間。分類慢一點只會讓特效晚一點出現，不會影響判定。
-- **onset 偵測器**：沿用 B 為分類器寫的串流版能量偵測器（A 同意，2026-12-17），放在 `tempobeat/audio/onset.py`。每 5 ms 算一次能量，比過去 2 秒的背景雜訊（第 20 百分位）高 20 dB、而且比前 20 ms 高 10 dB 才算一次 onset，兩次之間至少隔 150 ms。遊戲、`tools/segment.py`、`tools/live.py` 都用這一份；**改任何參數都要重新切片段、重新訓練分類器**。
+- **onset 偵測器**：沿用 B 為分類器寫的串流版能量偵測器（A 同意，2026-12-17），放在 `tempobeat/audio/onset.py`。每 5 ms 算一次能量，比過去 2 秒的背景雜訊（第 20 百分位）高 20 dB、而且比前 20 ms 高 10 dB 才算一次 onset，兩次之間至少隔 120 ms（譜面最密的音符隔 150 ms，要留手速誤差的空間）。遊戲、`tools/segment.py`、`tools/live.py` 都用這一份；**改任何參數都要重新切片段、重新訓練分類器**。
 
 ### 3.3 時間基準
 
