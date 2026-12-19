@@ -16,6 +16,7 @@ repo 根目錄的 [LICENSE](../LICENSE)（MIT）只涵蓋組員自己做的東�
 | 玩具球：`sprites/toy_ball.png`、`sprites/toy_ball_squished.png` | Google Gemini（Nano Banana）＋人工去背 | Google AI 服務條款 | https://gemini.google.com/ |
 | 紙箱：`sprites/cardboard_box.png`、`sprites/cardboard_box_crushed.png` | Google Gemini（Nano Banana）＋人工去背 | Google AI 服務條款 | https://gemini.google.com/ |
 | 遊戲中的機器人：`sprites/mascot_normal.png`、`sprites/mascot_cheer.png`、`sprites/mascot_cry.png` | Google Gemini（Nano Banana）＋人工去背 | Google AI 服務條款 | https://gemini.google.com/ |
+| 介面字型 Noto Sans TC 2.004：`fonts/NotoSansTC-Medium.otf`、`fonts/NotoSansTC-Bold.otf` | © 2014-2021 Adobe（Google Noto CJK） | SIL OFL 1.1，授權檔在 `fonts/OFL.txt` | https://github.com/notofonts/noto-cjk |
 
 ## 不在 repo 中的素材
 

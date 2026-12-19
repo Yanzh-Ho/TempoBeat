@@ -136,6 +136,7 @@ class TempoBeatRenderer:
         center: bool = False,
     ) -> pygame.Rect:
         surf = font.render(text, True, color)
+        y -= font.get_height() // 20  # Noto Sans TC 的字身在行高中偏下，往上補回才會視覺置中
         rect = surf.get_rect(center=(x, y)) if center else surf.get_rect(topleft=(x, y))
         screen.blit(surf, rect)
         return rect
@@ -223,15 +224,20 @@ class TempoBeatRenderer:
         if ctx.auth_focus == "username":
             pygame.draw.rect(screen, CLAP_COLOR, u_box, width=3, border_radius=10)
         u_disp = ctx.auth_username + (blink if ctx.auth_focus == "username" else "")
-        self._draw_text(screen, u_disp or ("請輸入帳號..." if ctx.auth_focus != "username" else blink), self.font_md, TEXT_PRIMARY if ctx.auth_username else MUTED_INK, u_box.x + 16, u_box.y + 11)
+        self._draw_text(screen, u_disp or ("請輸入帳號..." if ctx.auth_focus != "username" else blink), self.font_md, TEXT_PRIMARY if ctx.auth_username else MUTED_INK, u_box.x + 16, u_box.y + 9)
 
         self._draw_text(screen, "密碼 Password", self.font_sm, MUTED_INK, 430, 332)
         p_box = pygame.Rect(430, 358, 420, 48)
         self._draw_card(screen, p_box, CARD_ALT if ctx.auth_focus == "password" else TRACK_BG, radius=10, shadow=2, border_w=3 if ctx.auth_focus == "password" else 2)
         if ctx.auth_focus == "password":
             pygame.draw.rect(screen, CLAP_COLOR, p_box, width=3, border_radius=10)
-        masked = "•" * len(ctx.auth_password) + (blink if ctx.auth_focus == "password" else "")
-        self._draw_text(screen, masked or ("請輸入密碼（至少 3 碼）" if ctx.auth_focus != "password" else blink), self.font_md, TEXT_PRIMARY if ctx.auth_password else MUTED_INK, p_box.x + 16, p_box.y + 11)
+        # 密碼圓點用畫的：字型的「•」是全形，24 個字元會超出輸入框
+        for i in range(len(ctx.auth_password)):
+            pygame.draw.circle(screen, TEXT_PRIMARY, (p_box.x + 22 + i * 14, p_box.centery), 4)
+        if ctx.auth_focus == "password":
+            self._draw_text(screen, blink, self.font_md, TEXT_PRIMARY, p_box.x + 16 + len(ctx.auth_password) * 14, p_box.y + 9)
+        elif not ctx.auth_password:
+            self._draw_text(screen, "請輸入密碼（至少 3 碼）", self.font_md, MUTED_INK, p_box.x + 16, p_box.y + 9)
 
         sub_btn = pygame.Rect(430, 444, 240, 50)
         self._draw_card(screen, sub_btn, PERFECT_COLOR, radius=12, shadow=3, border_w=2)
@@ -257,7 +263,7 @@ class TempoBeatRenderer:
 
         title_display = "生日快樂歌-入門" if ctx.leaderboard_title.strip().lower() == "happy birthday" else (ctx.leaderboard_title or "排行榜")
         self._draw_text(screen, f"工廠排行榜 — {title_display}", self.font_lg, KNOCK_COLOR, 640, 114, center=True)
-        self._draw_text(screen, "拍手 / → 下一首   •   拍桌 / ← 上一首", self.font_sm, MUTED_INK, 640, 152, center=True)
+        self._draw_text(screen, "拍手 / → 下一首 • 拍桌 / ← 上一首", self.font_sm, MUTED_INK, 640, 152, center=True)
 
         entries = ctx.leaderboard_entries
         if not entries:
@@ -304,7 +310,6 @@ class TempoBeatRenderer:
             pygame.draw.circle(screen, (155, 165, 185), (rx, ry), 2)
 
         self._draw_text(screen, "TempoBeat", self.font_xl, TEXT_PRIMARY, 54, 70)
-        self._draw_text(screen, "拍手往右 • 拍桌往左 • 拍桌兩下確認", self.font_sm, MUTED_INK, 315, 94)
 
         user_label = f"玩家：{ctx.current_user}" if ctx.current_user else "訪客模式"
         acc_btn = pygame.Rect(740, 28, 188, 42)
@@ -332,16 +337,16 @@ class TempoBeatRenderer:
         start_x = (SCREEN_WIDTH - total_w) // 2
 
         diff_meta = {
-            "happy birthday": ("EASY", "生日快樂歌-入門", 1, KNOCK_COLOR, "基礎節拍入門挑戰"),
-            "attention": ("NORMAL", "Attention", 2, CLAP_COLOR, "乾淨鼓點與貝斯律動"),
-            "apt.": ("HARD", "APT.", 3, (168, 85, 247), "高速切分副歌連段"),
-            "inmu king": ("EXTREME", "INMU KING", 4, WRONG_COLOR, "完整長曲魔王連打"),
+            "happy birthday": ("EASY", "生日快樂歌-入門", 1, KNOCK_COLOR),
+            "attention": ("NORMAL", "Attention", 2, CLAP_COLOR),
+            "apt.": ("HARD", "APT.", 3, (168, 85, 247)),
+            "inmu king": ("EXTREME", "INMU KING", 4, WRONG_COLOR),
         }
         fallback_tiers = [
-            ("EASY", "簡單", 1, KNOCK_COLOR, "基礎節拍挑戰"),
-            ("NORMAL", "一般", 2, CLAP_COLOR, "標準節奏挑戰"),
-            ("HARD", "困難", 3, (168, 85, 247), "進階高密度連打"),
-            ("EXTREME", "非常困難", 4, WRONG_COLOR, "完整長曲魔王關"),
+            ("EASY", "簡單", 1, KNOCK_COLOR),
+            ("NORMAL", "一般", 2, CLAP_COLOR),
+            ("HARD", "困難", 3, (168, 85, 247)),
+            ("EXTREME", "非常困難", 4, WRONG_COLOR),
         ]
 
         for idx, path in enumerate(charts):
@@ -349,7 +354,7 @@ class TempoBeatRenderer:
             selected = idx == ctx.selected_chart_index
             title = chart.title if chart else path.stem
             tier_key = title.strip().lower()
-            diff_sub, diff_label, stars, accent, desc_txt = diff_meta.get(
+            diff_sub, diff_label, stars, accent = diff_meta.get(
                 tier_key, fallback_tiers[idx % len(fallback_tiers)]
             )
 
@@ -362,26 +367,23 @@ class TempoBeatRenderer:
             pygame.draw.rect(screen, INK, strip, width=2, border_radius=5)
 
             icon = self.sprites.clap_note if idx % 2 == 0 else self.sprites.knock_note
-            screen.blit(pygame.transform.smoothscale(icon, (56, 56)), (rect.centerx - 28, rect.y + 52))
+            screen.blit(pygame.transform.smoothscale(icon, (56, 56)), (rect.centerx - 28, rect.y + 84))
 
             bpm_txt = f"節奏速度：{int(round(chart.bpm))} BPM" if chart else "-- BPM"
-            meta_txt = f"共 {len(chart.notes)} 顆節拍零件" if chart else "--"
 
             title_font = self.font_md if len(diff_label) > 7 else self.font_lg
-            self._draw_text(screen, diff_label, title_font, TEXT_PRIMARY, rect.centerx, rect.y + 138, center=True)
+            self._draw_text(screen, diff_label, title_font, TEXT_PRIMARY, rect.centerx, rect.y + 184, center=True)
 
-            pygame.draw.line(screen, LANE_DIVIDER, (rect.x + 22, rect.y + 190), (rect.right - 22, rect.y + 190), 2)
-            self._draw_text(screen, bpm_txt, self.font_md, TEXT_PRIMARY, rect.centerx, rect.y + 224, center=True)
-            self._draw_text(screen, desc_txt, self.font_sm, accent, rect.centerx, rect.y + 260, center=True)
-            self._draw_text(screen, meta_txt, self.font_sm, MUTED_INK, rect.centerx, rect.y + 290, center=True)
+            pygame.draw.line(screen, LANE_DIVIDER, (rect.x + 22, rect.y + 244), (rect.right - 22, rect.y + 244), 2)
+            self._draw_text(screen, bpm_txt, self.font_md, TEXT_PRIMARY, rect.centerx, rect.y + 296, center=True)
 
             btn = pygame.Rect(rect.x + 28, rect.bottom - 68, rect.w - 56, 46)
             self._draw_card(screen, btn, accent if selected else TRACK_BG, radius=12, shadow=3, border_w=2)
             txt_col = INK if (selected and accent == KNOCK_COLOR) else TEXT_PRIMARY
-            self._draw_text(screen, "▶  拍桌兩下開始" if selected else "拍手→ / ←拍桌", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
+            self._draw_text(screen, "▶ 拍桌兩下開始" if selected else "拍手 → / ← 拍桌", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
 
         if ctx.keyboard_mode:
-            hint = "鍵盤模式：← → 選歌  •  Enter 開始  •  遊玩時按 F 拍手、J 拍桌  •  S 關閉鍵盤模式"
+            hint = "鍵盤模式：← → 選歌 • Enter 開始 • 遊玩時按 F 拍手、J 拍桌 • S 關閉鍵盤模式"
             self._draw_text(screen, hint, self.font_sm, KNOCK_COLOR, SCREEN_WIDTH // 2, 632, center=True)
 
     # ------------------------------------------------------------------
@@ -518,22 +520,20 @@ class TempoBeatRenderer:
         if combo_scale != 1.0:
             cw, ch = combo_surf.get_size()
             combo_surf = pygame.transform.smoothscale(combo_surf, (int(cw * combo_scale), int(ch * combo_scale)))
-        screen.blit(combo_surf, combo_surf.get_rect(center=(hud_mid.centerx, 76)))
+        screen.blit(combo_surf, combo_surf.get_rect(center=(hud_mid.centerx, 74)))
 
         draw_mascot(screen, TRACK_LEFT + 605, 64, now, CLAP_COLOR, bpm=tl.chart.bpm, mood=self._mascot_mood, scale=0.88)
 
         # Top-right Pause button [P / Esc]
         pause_btn = pygame.Rect(1100, 24, 130, 46)
         self._draw_card(screen, pause_btn, KNOCK_COLOR if ctx.paused else PANEL_BG, radius=12, shadow=3, border_w=2)
-        self._draw_text(
-            screen,
-            "▶ 繼續 [P]" if ctx.paused else "⏸ 暫停 [P]",
-            self.font_sm,
-            INK if ctx.paused else TEXT_PRIMARY,
-            pause_btn.centerx,
-            pause_btn.centery,
-            center=True,
-        )
+        if ctx.paused:
+            self._draw_text(screen, "▶ 繼續 [P]", self.font_sm, INK, pause_btn.centerx, pause_btn.centery, center=True)
+        else:
+            # 暫停圖示用畫的：多數字型（含 Noto Sans TC）沒有 U+23F8 這個字
+            label = self._draw_text(screen, "暫停 [P]", self.font_sm, TEXT_PRIMARY, pause_btn.centerx + 9, pause_btn.centery, center=True)
+            for bar_x in (label.x - 18, label.x - 11):
+                pygame.draw.rect(screen, TEXT_PRIMARY, (bar_x, pause_btn.centery - 6, 4, 12))
 
         # Overhead factory steel gantry beam for the robotic claw
         gantry = pygame.Rect(TRACK_LEFT, 134, TRACK_WIDTH, 16)
@@ -683,7 +683,7 @@ class TempoBeatRenderer:
             cd_num = int(math.ceil(ctx.countdown_sec))
             cd_box = pygame.Rect(SCREEN_WIDTH // 2 - 150, 165, 300, 96)
             self._draw_card(screen, cd_box, KNOCK_COLOR, radius=18, shadow=5, border_w=3)
-            self._draw_text(screen, f"準備倒數  {cd_num}", self.font_lg, INK, cd_box.centerx, cd_box.centery - 10, center=True)
+            self._draw_text(screen, f"準備倒數 {cd_num}", self.font_lg, INK, cd_box.centerx, cd_box.centery - 10, center=True)
             ready_txt = "準備按鍵：F 拍手 / J 拍桌" if ctx.keyboard_mode else "雙手就位：準備拍手 / 拍桌"
             self._draw_text(screen, ready_txt, self.font_sm, INK, cd_box.centerx, cd_box.centery + 24, center=True)
 
@@ -693,7 +693,7 @@ class TempoBeatRenderer:
         prog_ratio = judged_cnt / total_cnt
         self._draw_text(
             screen,
-            f"進度：{judged_cnt} / {total_cnt} 顆 ({int(prog_ratio * 100)}%)   |   offset: {ctx.audio_offset * 1000:+.0f} ms",
+            f"進度：{judged_cnt} / {total_cnt} 顆 ({int(prog_ratio * 100)}%) • offset: {ctx.audio_offset * 1000:+.0f} ms",
             self.font_sm,
             MUTED_INK,
             TRACK_LEFT,
@@ -718,7 +718,7 @@ class TempoBeatRenderer:
             modal = pygame.Rect(SCREEN_WIDTH // 2 - 230, SCREEN_HEIGHT // 2 - 145, 460, 290)
             self._draw_card(screen, modal, PANEL_BG, radius=22, shadow=8, border_w=3)
             self._draw_rivets(screen, modal, offset=14)
-            self._draw_text(screen, "產線暫停  PAUSED", self.font_lg, KNOCK_COLOR, modal.centerx, modal.y + 54, center=True)
+            self._draw_text(screen, "產線暫停 PAUSED", self.font_lg, KNOCK_COLOR, modal.centerx, modal.y + 54, center=True)
             pygame.draw.line(screen, LANE_DIVIDER, (modal.x + 32, modal.y + 92), (modal.right - 32, modal.y + 92), 2)
             self._draw_text(screen, "繼續遊戲：按 [P] 或 [Esc]（或點右上角）", self.font_md, TEXT_PRIMARY, modal.centerx, modal.y + 138, center=True)
             self._draw_text(screen, "重新開始：按 [R]", self.font_md, CLAP_LIGHT, modal.centerx, modal.y + 186, center=True)
@@ -778,11 +778,12 @@ class TempoBeatRenderer:
                 self._draw_star(screen, sx, sy, 23 * scale, KNOCK_COLOR, INK, border_w=3)
         self._draw_text(
             screen,
-            "★≥90% 3星  •  ≥70% 2星  •  ≥50% 1星",
+            "≥90% 3星 • ≥70% 2星 • ≥50% 1星",
             self.font_sm,
             MUTED_INK,
-            820,
-            150,
+            930,
+            160,
+            center=True,
         )
 
         if hit_rate < 0.50:
@@ -843,7 +844,7 @@ class TempoBeatRenderer:
 
         self._draw_text(
             screen,
-            f"拍手命中率：{tr.clap_accuracy * 100:.1f}%     •     拍桌命中率：{tr.knock_accuracy * 100:.1f}%     •     {bias_txt}",
+            f"拍手命中率：{tr.clap_accuracy * 100:.1f}% • 拍桌命中率：{tr.knock_accuracy * 100:.1f}% • {bias_txt}",
             self.font_md,
             TEXT_PRIMARY,
             640,
@@ -852,9 +853,9 @@ class TempoBeatRenderer:
         )
 
         rank_msg = (
-            f"已登錄排行榜（{ctx.current_user}）第 {ctx.last_rank} 名  •  按 [L] 查看排行"
+            f"已登錄排行榜（{ctx.current_user}）第 {ctx.last_rank} 名 • 按 [L] 查看排行"
             if ctx.current_user and ctx.last_rank
-            else "訪客模式（登入可登錄排行榜）  •  按 [L] 查看排行"
+            else "訪客模式（登入可登錄排行榜） • 按 [L] 查看排行"
         )
         self._draw_text(screen, rank_msg, self.font_sm, KNOCK_COLOR if ctx.last_rank else MUTED_INK, 640, 504, center=True)
 

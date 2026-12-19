@@ -5,7 +5,7 @@ Designed for 1280x720 (720p) on Raspberry Pi 3B with pygame-ce / pygame.
 
 from __future__ import annotations
 
-import os
+from pathlib import Path
 from typing import Tuple
 
 import pygame
@@ -53,33 +53,12 @@ LOOKAHEAD_SEC: float = 1.5
 PAST_SEC: float = 0.25
 
 
+# 字型隨 repo 一起發布，Windows 和 Pi 才會畫出一樣的字，也不會因為系統字型缺字而出現方框。
+FONT_DIR: Path = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+FONT_MEDIUM: Path = FONT_DIR / "NotoSansTC-Medium.otf"
+FONT_BOLD: Path = FONT_DIR / "NotoSansTC-Bold.otf"
+
+
 def load_cjk_font(size: int, bold: bool = False) -> pygame.font.Font:
-    """Load a Traditional Chinese font compatible with Windows and Raspberry Pi OS."""
-    candidates = [
-        # Raspberry Pi OS / Linux
-        (
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
-            if bold
-            else "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-        ),
-        (
-            "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc"
-            if bold
-            else "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"
-        ),
-        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-        "/usr/share/fonts/truetype/arphic/uming.ttc",
-        # Windows
-        "C:/Windows/Fonts/msjhbd.ttc" if bold else "C:/Windows/Fonts/msjh.ttc",
-        "C:/Windows/Fonts/mingliu.ttc",
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            return pygame.font.Font(path, size)
-    matched = pygame.font.match_font(
-        "notosanscjk,wenquanyizenhei,microsoftjhenghei,pingfang,simhei",
-        bold=bold,
-    )
-    if matched:
-        return pygame.font.Font(matched, size)
-    return pygame.font.SysFont("sans", size, bold=bold)
+    """Load the bundled Noto Sans TC font (same glyphs and metrics on every machine)."""
+    return pygame.font.Font(str(FONT_BOLD if bold else FONT_MEDIUM), size)
