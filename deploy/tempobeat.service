@@ -1,0 +1,22 @@
+[Unit]
+Description=TempoBeat rhythm game
+After=sound.target getty@tty1.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=tempobeat
+SupplementaryGroups=audio video render input
+WorkingDirectory=/opt/tempobeat
+EnvironmentFile=-/etc/tempobeat/.env
+Environment=SDL_VIDEODRIVER=kmsdrm PYTHONUNBUFFERED=1
+ExecStart=/opt/tempobeat/.venv/bin/python -m tempobeat --device Seiren
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
