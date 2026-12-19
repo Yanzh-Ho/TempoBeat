@@ -1,0 +1,27 @@
+# Happy Birthday 譜面原稿（簡單入門關）。改完執行：python tools/gen_chart.py charts/src/happy_birthday.txt
+# 拍點：100 BPM 固定，3/4 拍；前 1.8 秒為 3 拍預備倒數，第 0 小節第一拍在 1.800s。
+title: Happy Birthday
+artist: Traditional
+audio: happy_birthday.ogg
+bpm: 100
+beats_per_bar: 3
+offset_ms: 1800
+
+# 第 0–3 小節：暖身（僅拍手）
+4x | C . . |
+
+# 第 4–7 小節：加入敲擊練習（每小節第一拍）
+| K . . |
+| C . . |
+| K . . |
+| C . . |
+
+# 第 8–15 小節：第二段（拍手與敲擊交替，切換前留空拍）
+| C . . |
+| K . K |
+| K . . |
+| C . C |
+| C . . |
+| K . K |
+| K . . |
+| C . . |
