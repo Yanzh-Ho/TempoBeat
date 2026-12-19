@@ -389,7 +389,7 @@ flowchart TD
 |---|---|---|
 | Linux 安裝、基礎指令 | Pi 重灌 64-bit Raspberry Pi OS；部署和排錯用 `journalctl`、`systemctl`、`ss`、`ip` | A、E |
 | FHS | Pi 上的檔案擺放：程式放 `/opt/tempobeat/`，設定和 `.env` 放 `/etc/tempobeat/`，systemd unit 放 `/etc/systemd/system/`，專用使用者的家目錄設成 `/var/lib/tempobeat/`（帳號資料庫 `~/.tempobeat/` 就會落在這裡） | E |
-| 使用者與權限 | 專用使用者 `tempobeat`：沒有 sudo，只加入 `audio`、`video` 群組；`.env` 權限 `600`；最小權限原則 | A、E |
+| 使用者與權限 | 專用使用者 `tempobeat`：沒有 sudo，只給 `audio`、`video`、`render`（畫面輸出）、`input`（讀鍵盤）群組，由 systemd unit 的 `SupplementaryGroups` 設定；`.env` 權限 `600`；最小權限原則 | A、E |
 | SSH、遠端連線與傳輸 | 金鑰登入、關掉密碼登入；用 rsync 部署，透過 SSH 推送 `.env` | E |
 | TCP/IP | 熱點網段和 DHCP；部署圖上每條連線都標出 port 和協定 | E |
 | Firewall | 兩台都用 nftables，預設拒絕進入、只開必要的 port；處理 Docker 發布的 port 不經過 `input` 的問題 | A |
