@@ -181,7 +181,7 @@ Seiren V3 Mini ──USB──▶ 音訊 process（A、B）
 
 #### 部署圖
 
-所有連線都經過手機熱點（同一個私有網段）。簡報用的 draw.io 版在第 11–12 天依這張圖定稿。
+所有連線都經過手機熱點（同一個私有網段）。簡報用的 draw.io 版是 [architecture.drawio](architecture.drawio)，在第 11–12 天依這張圖定稿。
 
 ```mermaid
 flowchart LR
@@ -212,6 +212,8 @@ flowchart LR
 ```
 
 #### 資料流
+
+簡報用的 draw.io 版是 [flowchart.drawio](flowchart.drawio)，其中把判定展開成 §2.3 的各個步驟。
 
 ```mermaid
 flowchart TD
