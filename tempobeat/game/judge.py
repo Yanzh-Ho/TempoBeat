@@ -155,6 +155,34 @@ class JudgeEngine:
         self.notes: tuple[Note, ...] = tuple(notes)
         self.judged: list[bool] = [False] * len(self.notes)
         self.tracker = ScoreTracker()
+        self._pending_misses: list[JudgeOutcome] = []
+
+    def _mark_missed_before(self, cutoff_song_time: float) -> list[JudgeOutcome]:
+        """將所有 note.time + GOOD_WINDOW + FLOAT_EPSILON < cutoff_song_time 的未判定音符記為 MISS。"""
+        missed_outcomes: list[JudgeOutcome] = []
+        for idx, note in enumerate(self.notes):
+            if self.judged[idx]:
+                continue
+            if note.time + GOOD_WINDOW + FLOAT_EPSILON < cutoff_song_time:
+                self.judged[idx] = True
+                self.tracker.record_judgement(
+                    judgement=JudgementType.MISS,
+                    note=note,
+                    delta=None,
+                )
+                missed_outcomes.append(
+                    JudgeOutcome(
+                        judgement=JudgementType.MISS,
+                        note_index=idx,
+                        note=note,
+                        delta=None,
+                        timing_hint=TimingOffsetHint.NONE,
+                        score_added=0,
+                        combo=0,
+                        reached_combo_milestone=False,
+                    )
+                )
+        return missed_outcomes
 
     def judge_hit(
         self,
@@ -162,7 +190,14 @@ class JudgeEngine:
         song_start: float,
         audio_offset: float,
     ) -> JudgeOutcome:
-        """依 DESIGN.md §2.3 規則判定一筆 HitEvent。"""
+        """依 DESIGN.md §2.3 規則判定一筆 HitEvent。
+
+        對非 reject 事件，配對音符前會先把 note.time + GOOD_WINDOW + FLOAT_EPSILON < hit_song_time
+        且尚未判定的音符記為 MISS（不套用 MISS_GRACE，因事件依時間順序到達，這些音符已不可能被打到），
+        避免漏打後馬上命中下一個音符時 Combo 與 max_combo 計算錯亂。
+        本方法仍只回傳本次打擊的 JudgeOutcome；上述先行結算的 MISS 會計入 tracker，
+        並暫存至下一次 update_misses() 一併回傳（每個 MISS 僅回傳與計次一次）。
+        """
         # 1. reject 標籤（說話、雜訊）不參與判定
         if event.label == SoundLabel.REJECT:
             return JudgeOutcome(
@@ -179,7 +214,11 @@ class JudgeEngine:
         # 2. 換算打擊在歌曲時間軸上的位置
         hit_song_time = event.t - song_start - audio_offset
 
-        # 3. 尋找尚未判定且在 ±120ms 內時間最接近的音符（加上 FLOAT_EPSILON 防止邊界浮點誤差）
+        # 3. 先將早於本次打擊且已超過判定窗口的未判定音符記為 MISS（不套用 MISS_GRACE），
+        #    並暫存待下一次 update_misses() 回傳給上層顯示
+        self._pending_misses.extend(self._mark_missed_before(hit_song_time))
+
+        # 4. 尋找尚未判定且在 ±120ms 內時間最接近的音符（加上 FLOAT_EPSILON 防止邊界浮點誤差）
         best_idx: int | None = None
         best_abs_delta: float = float("inf")
         best_delta: float = 0.0
@@ -194,7 +233,7 @@ class JudgeEngine:
                 best_delta = delta
                 best_idx = idx
 
-        # 4. 窗口內沒有對應音符 -> 忽略（空打不扣分）
+        # 5. 窗口內沒有對應音符 -> 忽略（空打不扣分）
         if best_idx is None:
             return JudgeOutcome(
                 judgement=JudgementType.IGNORE,
@@ -207,7 +246,7 @@ class JudgeEngine:
                 reached_combo_milestone=False,
             )
 
-        # 5. 消耗該音符並決定判定等級
+        # 6. 消耗該音符並決定判定等級
         target_note = self.notes[best_idx]
         self.judged[best_idx] = True
 
@@ -251,32 +290,13 @@ class JudgeEngine:
         """檢查所有超過 (note.time + GOOD_WINDOW) 仍未擊中的音符，標記為 MISS。
 
         比對基準為 (current_song_time - audio_offset - miss_grace)，
-        與 judge_hit 使用相同的 audio_offset 時間座標，並預留分類＋Queue 延遲（MISS_GRACE）。
+        並預留分類＋Queue 延遲（MISS_GRACE）。若有在 judge_hit() 中提前結算的 MISS，
+        會先置於回傳清單前端、再接上本次新超時的 MISS 並清空暫存，確保每個 MISS 只回傳一次。
         """
         effective_time = current_song_time - audio_offset - miss_grace
-        missed_outcomes: list[JudgeOutcome] = []
-        for idx, note in enumerate(self.notes):
-            if self.judged[idx]:
-                continue
-            if effective_time > note.time + GOOD_WINDOW + FLOAT_EPSILON:
-                self.judged[idx] = True
-                self.tracker.record_judgement(
-                    judgement=JudgementType.MISS,
-                    note=note,
-                    delta=None,
-                )
-                missed_outcomes.append(
-                    JudgeOutcome(
-                        judgement=JudgementType.MISS,
-                        note_index=idx,
-                        note=note,
-                        delta=None,
-                        timing_hint=TimingOffsetHint.NONE,
-                        score_added=0,
-                        combo=0,
-                        reached_combo_milestone=False,
-                    )
-                )
+        missed_outcomes = self._pending_misses
+        self._pending_misses = []
+        missed_outcomes.extend(self._mark_missed_before(effective_time))
         return missed_outcomes
 
     @property

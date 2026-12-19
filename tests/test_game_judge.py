@@ -88,16 +88,25 @@ def test_wrong_type_consumes_note_and_resets_combo() -> None:
 
 
 def test_reject_and_empty_hit_are_ignored() -> None:
-    """驗證 REJECT 事件與窗口外空打皆被忽略，不影響未判定的音符。"""
+    """驗證 REJECT 事件與窗口外空打皆被忽略；超窗後的非 reject 空打會先補記過期音符為 MISS。"""
     engine = JudgeEngine(_make_notes())
 
     res_reject = engine.judge_hit(HitEvent(t=1.0, label=SoundLabel.REJECT, conf=0.99), 0.0, 0.0)
     assert res_reject.judgement == JudgementType.IGNORE
     assert engine.judged[0] is False
 
+    # 音符窗口前的空打：忽略且不影響尚未到期的音符
+    res_early_far = engine.judge_hit(HitEvent(t=0.879, label=SoundLabel.CLAP, conf=1.0), 0.0, 0.0)
+    assert res_early_far.judgement == JudgementType.IGNORE
+    assert engine.judged[0] is False
+    assert engine.tracker.miss_count == 0
+
+    # 音符窗口後的非 reject 空打：本次打擊本身仍為 IGNORE，但已過期的 note 0 會先行結算為 MISS
     res_far = engine.judge_hit(HitEvent(t=1.121, label=SoundLabel.CLAP, conf=1.0), 0.0, 0.0)
     assert res_far.judgement == JudgementType.IGNORE
-    assert engine.judged[0] is False
+    assert engine.judged[0] is True
+    assert engine.tracker.miss_count == 1
+    assert engine.judged[1] is False
 
 
 def test_closest_note_wins_when_windows_overlap() -> None:
@@ -170,7 +179,9 @@ def test_miss_grace_allows_delayed_hit_without_expanding_window() -> None:
     assert res_delayed.judgement == JudgementType.PERFECT
     assert res_delayed.note_index == 0
 
-    # note 1 (2.0s) 在 grace 期間收到超過 +120ms 的打擊，仍必須被 IGNORE（窗口不變）
+    # note 1 (2.0s) 在 grace 期間收到超過 +120ms 的打擊，仍必須被 IGNORE（窗口不變），
+    # 且因事件已超過 note 1 的判定窗口，judge_hit 會先行將 note 1 記為 MISS 並暫存，
+    # 由下一次 update_misses 回傳剛好一次（之後不重複回傳也不重複計次）
     assert engine.update_misses(2.15) == []
     res_too_late = engine.judge_hit(
         HitEvent(t=2.125, label=SoundLabel.KNOCK, conf=1.0),
@@ -178,12 +189,94 @@ def test_miss_grace_allows_delayed_hit_without_expanding_window() -> None:
         audio_offset=0.0,
     )
     assert res_too_late.judgement == JudgementType.IGNORE
-    assert engine.judged[1] is False
+    assert engine.judged[1] is True
+    assert engine.tracker.miss_count == 1
 
-    # 超過 MISS_GRACE 後確實判定為 MISS
-    misses = engine.update_misses(2.0 + GOOD_WINDOW + MISS_GRACE + 0.001)
-    assert [m.note_index for m in misses] == [1]
+    misses_note1 = engine.update_misses(2.0 + GOOD_WINDOW + MISS_GRACE + 0.001)
+    assert [m.note_index for m in misses_note1] == [1]
+    assert misses_note1[0].judgement == JudgementType.MISS
+    assert engine.tracker.miss_count == 1
+    assert engine.update_misses(2.0 + GOOD_WINDOW + MISS_GRACE + 0.010) == []
+
+    # 未有後續打擊的 note 2 (3.0s) 仍維持原本 MISS_GRACE 行為，超過後才由 update_misses 宣告 MISS
+    assert engine.update_misses(3.0 + GOOD_WINDOW + MISS_GRACE) == []
+    misses = engine.update_misses(3.0 + GOOD_WINDOW + MISS_GRACE + 0.001)
+    assert [m.note_index for m in misses] == [2]
     assert misses[0].judgement == JudgementType.MISS
+    assert engine.tracker.miss_count == 2
+
+
+def test_early_miss_from_judge_hit_returned_once_by_update_misses() -> None:
+    """驗證 judge_hit 提前結算的 MISS 會由下一次 update_misses 回傳剛好一次且只計次一次。"""
+    engine = JudgeEngine(_make_notes())
+
+    # 晚 130ms 打擊 note 0 (1.0s) -> 打擊本身為 IGNORE，但 note 0 提前結算為 MISS
+    res = engine.judge_hit(
+        HitEvent(t=1.130, label=SoundLabel.CLAP, conf=0.95),
+        song_start=0.0,
+        audio_offset=0.0,
+    )
+    assert res.judgement == JudgementType.IGNORE
+    assert engine.judged[0] is True
+    assert engine.tracker.miss_count == 1
+
+    # 下一次 update_misses 立即回傳該筆 MISS（即使尚未超過 MISS_GRACE），且 miss_count 維持 1
+    first_misses = engine.update_misses(1.130)
+    assert [m.note_index for m in first_misses] == [0]
+    assert first_misses[0].judgement == JudgementType.MISS
+    assert engine.tracker.miss_count == 1
+
+    # 之後再次呼叫（含超過 MISS_GRACE）不會重複回傳或重複計次
+    assert engine.update_misses(1.0 + GOOD_WINDOW + MISS_GRACE + 0.010) == []
+    assert engine.tracker.miss_count == 1
+
+
+@pytest.mark.parametrize("delivery_delay", [0.0, 0.1])
+def test_miss_before_next_hit_preserves_combo_and_max_combo(
+    delivery_delay: float,
+) -> None:
+    """驗證漏打後馬上命中下一個音符時，先補記 MISS 再計分，Combo 與 max_combo 在不同延遲下皆正確。"""
+    notes = [
+        Note(
+            time=round(1.0 + i * 0.2, 6),
+            label=SoundLabel.CLAP if i % 2 == 0 else SoundLabel.KNOCK,
+            beat=float(i),
+        )
+        for i in range(8)
+    ]
+    engine = JudgeEngine(notes)
+
+    # 漏掉第 5 顆（index 4），其餘 7 顆準時命中，並模擬分類＋佇列延遲送達
+    scheduled_hits = [
+        (note.time + delivery_delay, HitEvent(t=note.time, label=note.label, conf=0.95))
+        for idx, note in enumerate(notes)
+        if idx != 4
+    ]
+
+    dt = 1.0 / 60.0
+    hit_cursor = 0
+    frame = 0
+    end_time = notes[-1].time + GOOD_WINDOW + MISS_GRACE + 0.2
+    reported_misses = []
+    while True:
+        now = frame * dt
+        while hit_cursor < len(scheduled_hits) and scheduled_hits[hit_cursor][0] <= now + 1e-12:
+            _, ev = scheduled_hits[hit_cursor]
+            outcome = engine.judge_hit(ev, song_start=0.0, audio_offset=0.0)
+            assert outcome.judgement == JudgementType.PERFECT
+            hit_cursor += 1
+        reported_misses.extend(engine.update_misses(now))
+        if now >= end_time:
+            break
+        frame += 1
+
+    assert hit_cursor == len(scheduled_hits)
+    assert engine.is_finished is True
+    assert engine.tracker.max_combo == 4
+    assert engine.tracker.combo == 3
+    assert engine.tracker.miss_count == 1
+    assert engine.tracker.perfect_count == 7
+    assert [m.note_index for m in reported_misses] == [4]
 
 
 def test_postgame_statistics_and_combo_milestone() -> None:

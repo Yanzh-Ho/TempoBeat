@@ -12,6 +12,10 @@ joblib==1.6.0
 # 麥克風輸入。Pi 另外需要系統套件：sudo apt install libportaudio2
 sounddevice==0.5.6
 
+# 遊戲畫面與音樂播放（使用 pygame-ce，不是 pygame）。
+# 尚未在 Pi 上確認（此版本非取自 Pi 的 pip list）。
+pygame-ce==2.5.8
+
 # 以下是上面套件的依賴，程式沒有直接使用，鎖住是為了重灌時裝到一樣的版本。
 cffi==2.1.1
 cloudpickle==3.1.3

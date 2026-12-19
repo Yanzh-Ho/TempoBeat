@@ -20,7 +20,7 @@ from tempobeat.game.calibration import (
     load_audio_offset,
     save_audio_offset,
 )
-from tempobeat.game.judge import JudgeOutcome
+from tempobeat.game.judge import JudgeOutcome, JudgementType
 from tempobeat.game.keyboard_input import KeyboardInputHandler
 from tempobeat.game.timeline import ChartTimeline
 from tempobeat.shared.chart import Chart, ChartError, load_chart
@@ -100,6 +100,8 @@ class GameLoop:
             keyboard_mode=start_in_keyboard_mode,
         )
         self.running = False
+        self.finish_delay_sec: float = 1.5
+        self._finish_at: float | None = None
 
     @staticmethod
     def _default_play_music(audio_path: Path) -> float:
@@ -174,6 +176,7 @@ class GameLoop:
 
     def start_song(self, chart_path: Path) -> bool:
         """載入譜面、播放音檔並切換進入遊玩狀態；載入或播放失敗時退回選歌並設定 error_message。"""
+        self._finish_at = None
         try:
             chart: Chart = load_chart(chart_path)
         except (ChartError, OSError) as exc:
@@ -266,15 +269,24 @@ class GameLoop:
         elif self.ctx.state == GameState.PLAYING:
             tl = self.ctx.timeline
             if tl is not None:
+                has_hit_judgement = False
                 for hit in hit_events:
                     outcome = tl.handle_hit(hit)
-                    self.ctx.last_judgement = outcome
+                    # IGNORE（含 reject 與窗口外空打）不覆蓋上一次有效判定結果
+                    if outcome.judgement != JudgementType.IGNORE:
+                        self.ctx.last_judgement = outcome
+                        has_hit_judgement = True
                 misses = tl.update(current_time)
-                if misses:
+                # 同幀已有非 IGNORE 的打擊判定時，不讓 misses 蓋掉；沒有時才更新為最新的 MISS
+                if misses and not has_hit_judgement:
                     self.ctx.last_judgement = misses[-1]
                 if tl.judge_engine.is_finished:
-                    self.stop_music_fn(RESULT_MUSIC_FADEOUT_MS)
-                    self.ctx.state = GameState.RESULT
+                    # 全部音符判定完後停留一段時間顯示最後一個判定，時間到才淡出音樂進結算
+                    if self._finish_at is None:
+                        self._finish_at = current_time + self.finish_delay_sec
+                    if current_time >= self._finish_at:
+                        self.stop_music_fn(RESULT_MUSIC_FADEOUT_MS)
+                        self.ctx.state = GameState.RESULT
 
         elif self.ctx.state == GameState.RESULT:
             for ev in pygame_events:

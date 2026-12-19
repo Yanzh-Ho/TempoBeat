@@ -17,7 +17,7 @@ class VisibleNote:
 
     index: int
     note: Note
-    time_until_hit: float  # 距離判定線還剩幾秒（note.time - current_song_time）
+    time_until_hit: float  # 距離判定線還剩幾秒（note.time - get_song_time(now)，已扣除 audio_offset）
     judged: bool
 
 
@@ -35,10 +35,10 @@ class ChartTimeline:
         self.song_start = now
 
     def get_song_time(self, now: float) -> float:
-        """計算目前歌曲經過秒數（絕不使用不準確的 get_pos()）。"""
+        """計算已扣除 audio_offset 的歌曲時間（秒），使畫面與判定使用相同時間座標（絕不使用 get_pos()）。"""
         if self.song_start is None:
             return 0.0
-        return now - self.song_start
+        return now - self.song_start - self.audio_offset
 
     def handle_hit(self, event: HitEvent) -> JudgeOutcome:
         """將打擊事件交給 JudgeEngine 進行判定。"""
@@ -51,14 +51,14 @@ class ChartTimeline:
         )
 
     def update(self, now: float) -> list[JudgeOutcome]:
-        """每幀推進時間軸並結算超時漏掉的 MISS 音符。"""
+        """每幀推進時間軸並結算超時漏掉的 MISS 音符。
+
+        get_song_time() 已扣除 audio_offset，呼叫 update_misses() 時不再重複傳入 audio_offset。
+        """
         if self.song_start is None:
             return []
         song_time = self.get_song_time(now)
-        return self.judge_engine.update_misses(
-            song_time,
-            audio_offset=self.audio_offset,
-        )
+        return self.judge_engine.update_misses(song_time)
 
     def get_visible_notes(
         self,
@@ -66,7 +66,7 @@ class ChartTimeline:
         lookahead_sec: float = 2.5,
         past_sec: float = 0.25,
     ) -> list[VisibleNote]:
-        """篩選出目前在畫面可視時間範圍內、且尚未被擊中的音符。"""
+        """篩選出目前在畫面可視時間範圍內、且尚未被擊中的音符（與判定共用扣除 audio_offset 後的時間軸）。"""
         song_time = self.get_song_time(now)
         visible: list[VisibleNote] = []
         for idx, note in enumerate(self.chart.notes):
