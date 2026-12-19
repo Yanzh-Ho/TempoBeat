@@ -12,8 +12,9 @@ repo 根目錄的 [LICENSE](../LICENSE)（MIT）只涵蓋組員自己做的東�
 ## 在 repo 中的外部素材
 
 | 檔案 | 作者或來源 | 授權 | 網址 |
-|---|---|---|---|
-| （目前沒有） | | | |
+|玩具球|Nano Banana+人工去背|Google AI 服務條款|i.google.com|
+|紙箱|Nano Banana+人工去背|Google AI 服務條款|i.google.com|
+|遊戲中的機器人|Nano Banana+人工去背|Google AI 服務條款|i.google.com|
 
 ## 不在 repo 中的素材
 
