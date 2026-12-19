@@ -22,6 +22,11 @@
   ```bash
   python tools/record.py devices
   ```
+- [ ] **麥克風音量固定 20%**：現有訓練資料大多用這個音量錄，錄音、`live.py` 和 demo 都要一樣。執行 `alsamixer`，按 `F6` 選 Seiren、按 `F4` 切到 Capture，把 `Mic` 調到 **20** 後離開，再存檔，重開機後才會保留（存檔和開機時麥克風都要插著）：
+  ```bash
+  sudo alsactl store
+  ```
+  > 錄音檔不會自動記錄音量，`record` 指令請加 `--note "alsa-mic-20%"`；需要寫歌名時寫在一起，例如 `--note "INMU KING, alsa-mic-20%"`。
 - [ ] **檢查音量**：在標記位置用力拍幾下與敲幾下，目標最大聲峰值在 **-6 到 -1 dBFS**、**不能出現 `CLIP!`**，按 `Ctrl+C` 結束：
   ```bash
   python tools/record.py check
