@@ -8,7 +8,7 @@
 
 - **`person`**：錄音者代號，小寫英文字母開頭、僅含小寫英數字（例如 `p1`–`p5`，開錄前由 B 分配固定代號，供留一人驗證使用）。沒有特定打擊者的錄音（喇叭純音樂）一律用 `team`，留一人驗證時這類資料永遠放在訓練集。
 - **`label`**：`clap`、`knock` 或 `reject`。
-- **`kind`**：細分類（小寫英數字、字母開頭），`reject` **必填**；建議值：`speech`、`laugh`、`cough`、`keyboard`、`mouse`、`bump`、`music`。
+- **`kind`**：細分類（小寫英數字、字母開頭），`reject` **必填**；建議值：`speech`、`laugh`、`cough`、`keyboard`、`mouse`、`bump`、`music`、`mixed`（以上幾種混在同一段）。
 - **`session`**：兩位數以上自動遞增編號（`01`、`02`…）；有 `kind` 時格式為 `{kind}-{NN}`。
 
 範例：`data/raw/p1_clap_01.wav`、`data/raw/p1_reject_speech-01.wav`
@@ -22,6 +22,11 @@
   ```bash
   python tools/record.py devices
   ```
+- [ ] **麥克風音量固定 20%**：現有訓練資料大多用這個音量錄，錄音、`live.py` 和 demo 都要一樣。執行 `alsamixer`，按 `F6` 選 Seiren、按 `F4` 切到 Capture，把 `Mic` 調到 **20** 後離開，再存檔，重開機後才會保留（存檔和開機時麥克風都要插著）：
+  ```bash
+  sudo alsactl store
+  ```
+  > 錄音檔不會自動記錄音量，`record` 指令請加 `--note "alsa-mic-20%"`；需要寫歌名時寫在一起，例如 `--note "INMU KING, alsa-mic-20%"`。
 - [ ] **檢查音量**：在標記位置用力拍幾下與敲幾下，目標最大聲峰值在 **-6 到 -1 dBFS**、**不能出現 `CLIP!`**，按 `Ctrl+C` 結束：
   ```bash
   python tools/record.py check

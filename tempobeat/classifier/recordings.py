@@ -33,7 +33,7 @@ TEAM_PERSON = "team"
 
 # Suggested reject kinds (DESIGN §4.2). Others are allowed, these are the
 # ones the recording guide asks everyone to cover.
-REJECT_KINDS: tuple[str, ...] = ("speech", "laugh", "cough", "keyboard", "mouse", "bump", "music")
+REJECT_KINDS: tuple[str, ...] = ("speech", "laugh", "cough", "keyboard", "mouse", "bump", "music", "mixed")
 
 _PERSON_RE = re.compile(r"[a-z][a-z0-9]*")
 _KIND_RE = re.compile(r"[a-z][a-z0-9]*")
