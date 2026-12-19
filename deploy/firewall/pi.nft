@@ -1,0 +1,31 @@
+#!/usr/sbin/nft -f
+# Pi 的防火牆（DESIGN §3.6）。安裝在 Pi 的 /etc/nftables.conf，由 nftables.service 在開機時載入。
+#
+#   sudo nft -c -f pi.nft               只檢查語法
+#   sudo systemctl reload nftables      修改後重新載入。不要用 restart 或 stop：會清掉所有規則
+#
+# 只換掉自己的 table，不用 flush ruleset：會連 Tailscale 的規則一起清掉。
+table inet tempobeat
+delete table inet tempobeat
+
+table inet tempobeat {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    iifname "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+    udp sport 67 udp dport 68 accept comment "DHCP"
+    iifname "wlan0" udp dport 5353 accept comment "mDNS (pi.local)"
+
+    # 熱點：SSH、node_exporter、自訂 exporter
+    iifname "wlan0" ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport { 22, 9100, 9101 } accept
+    iifname "wlan0" ip6 saddr fe80::/10 tcp dport 22 accept
+
+    # 開發用，demo 前刪掉這行
+    iifname "tailscale0" tcp dport 22 accept
+
+    counter comment "dropped"
+  }
+}
