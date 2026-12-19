@@ -49,7 +49,8 @@ class GameContext:
     available_charts: list[Path] = None  # type: ignore[assignment]
     selected_chart_index: int = 0
     audio_offset: float = 0.0
-    keyboard_mode: bool = False
+    mic_available: bool = True  # False：沒開麥克風，或音訊 process 出錯
+    mic_on: bool = True         # 按 S 開關；關閉時忽略麥克風偵測到的打擊，鍵盤 F／J 不受影響
     last_detection: HitEvent | None = None    # 供判定線旁的偵測指示器顯示（含 reject）
     last_judgement: JudgeOutcome | None = None  # 供彈出判定文字與特效
     calibration: CalibrationSession | None = None
@@ -111,7 +112,6 @@ class GameLoop:
         music_dir: Path = Path("assets/music"),
         renderer: RendererProtocol | None = None,
         fps: int = 60,
-        start_in_keyboard_mode: bool = False,
         play_music_fn: Callable[[Path], float] | None = None,
         stop_music_fn: Callable[[int], None] | None = None,
         play_click_fn: Callable[[], float] | None = None,
@@ -132,12 +132,13 @@ class GameLoop:
         self._leaderboard_return_state = GameState.SONG_SELECT
         self._chart_title_cache: dict[Path, str] = {}
 
-        self.keyboard = KeyboardInputHandler(enabled=start_in_keyboard_mode)
+        self.keyboard = KeyboardInputHandler()
         self.ctx = GameContext(
             state=GameState.TITLE,
             available_charts=list(chart_paths),
             audio_offset=load_audio_offset(),
-            keyboard_mode=start_in_keyboard_mode,
+            mic_available=hit_queue is not None,
+            mic_on=hit_queue is not None,
         )
         self.running = False
         self.finish_delay_sec: float = 1.5
@@ -328,23 +329,41 @@ class GameLoop:
         self.ctx.error_message = None
         return True
 
+    def toggle_mic(self) -> None:
+        """開關麥克風輸入。音訊 process 照常執行，重新打開時不必再等模型載入。"""
+        if self.ctx.mic_available:
+            self.ctx.mic_on = not self.ctx.mic_on
+
+    def disable_mic(self) -> None:
+        """麥克風故障時呼叫：關閉麥克風，而且按 S 也不能再打開。"""
+        self.ctx.mic_available = False
+        self.ctx.mic_on = False
+
     def _drain_hit_events(
         self,
         pygame_events: list[pygame.event.Event],
         now: float,
     ) -> list[HitEvent]:
-        """從跨行程 Queue 與鍵盤模擬器收集本幀所有的 HitEvent。"""
+        """收集本幀所有的 HitEvent：麥克風（打開時）加上鍵盤 F／J。"""
+        # 登入畫面要打字，帳號或密碼裡的 S、F、J 只是文字
+        typing = self.ctx.state == GameState.AUTH
+        if not typing:
+            for ev in pygame_events:
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_s:
+                    self.toggle_mic()
+
         events: list[HitEvent] = []
         if self.hit_queue is not None:
             while True:
                 try:
-                    events.append(self.hit_queue.get_nowait())
+                    hit = self.hit_queue.get_nowait()
                 except queue.Empty:
                     break
-        if self.ctx.state != GameState.AUTH:
-            # 登入畫面要打字，帳號或密碼裡的 S 不能切換鍵盤模式
+                # 關閉時也要清空 Queue，否則重新打開會一次冒出之前累積的打擊
+                if self.ctx.mic_on:
+                    events.append(hit)
+        if not typing:
             events.extend(self.keyboard.process_pygame_events(pygame_events, now=now))
-        self.ctx.keyboard_mode = self.keyboard.enabled
         return events
 
     def start_calibration(self, now: float, *, is_retry: bool = False) -> None:

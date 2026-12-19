@@ -95,7 +95,6 @@ def test_full_game_lifecycle_with_keyboard_input(
         hit_queue=None,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=lambda _: fake_song_start,
         stop_music_fn=lambda _ms: None,
         play_click_fn=_fake_click,
@@ -213,7 +212,6 @@ def test_audio_queue_drain_and_reject_indicator_update(
         hit_queue=audio_q,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=False,
         play_music_fn=lambda _: 10.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: 0.0,
@@ -248,7 +246,6 @@ def test_loop_delayed_hit_from_queue_after_miss_scan_still_scores_perfect(
         hit_queue=audio_q,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=False,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: 0.0,
@@ -291,7 +288,6 @@ def test_calibration_too_few_hits_preserves_offset_and_retries(
         hit_queue=None,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=lambda _: 200.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=_record_click,
@@ -365,7 +361,6 @@ def test_calibration_plays_metronome_click_on_every_beat_including_warmup(
         hit_queue=None,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=_record_click_ts,
@@ -462,7 +457,6 @@ def test_loop_calibration_delayed_click_produces_zero_offset(
         hit_queue=audio_q,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=False,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: now_box[0],
@@ -510,7 +504,6 @@ def test_stop_music_called_on_result_calibration_and_quit(
         hit_queue=None,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda fadeout_ms: stop_calls.append(fadeout_ms),
         play_click_fn=lambda: now_box[0],
@@ -700,7 +693,6 @@ def test_start_song_playback_failure_returns_to_song_select(
         hit_queue=None,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=_failing_play,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: now_box[0],
@@ -744,7 +736,6 @@ def test_finish_delay_before_result_and_reset_on_second_song(
         hit_queue=None,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=lambda _: next(song_starts),
         stop_music_fn=lambda ms: stop_calls.append(ms),
         play_click_fn=lambda: 0.0,
@@ -814,7 +805,6 @@ def test_ignore_does_not_overwrite_last_judgement_but_updates_last_detection(
         hit_queue=audio_q,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=False,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: 0.0,
@@ -861,7 +851,6 @@ def test_late_hit_past_window_surfaces_miss_in_last_judgement(
         hit_queue=audio_q,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=False,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: 0.0,
@@ -913,7 +902,6 @@ def test_miss_then_immediate_next_hit_keeps_perfect_across_frames(
         hit_queue=audio_q,
         chart_paths=[chart_path],
         music_dir=tmp_path,
-        start_in_keyboard_mode=False,
         play_music_fn=lambda _: 100.0,
         stop_music_fn=lambda _ms: None,
         play_click_fn=lambda: 0.0,
@@ -948,7 +936,6 @@ def _playing_loop(tmp_path: Path, **kwargs) -> GameLoop:
         hit_queue=None,
         chart_paths=[_write_test_chart(tmp_path)],
         music_dir=tmp_path,
-        start_in_keyboard_mode=True,
         play_music_fn=lambda _path: 100.0,
         stop_music_fn=lambda _ms: None,
         **kwargs,
@@ -1057,21 +1044,64 @@ def test_renderer_draws_every_state(tmp_path: Path) -> None:
         renderer.render(screen, loop.ctx)
 
 
-def test_typing_s_on_the_login_screen_does_not_toggle_keyboard_mode(tmp_path: Path) -> None:
-    """帳號或密碼裡的 S 只是文字；離開登入畫面後，S 才會開關鍵盤模式。"""
+def _mic_loop(tmp_path: Path) -> GameLoop:
+    loop = GameLoop(
+        screen=pygame.Surface((320, 240)),
+        hit_queue=queue.Queue(),
+        chart_paths=[_write_test_chart(tmp_path)],
+        music_dir=tmp_path,
+        play_music_fn=lambda _path: 100.0,
+        stop_music_fn=lambda _ms: None,
+    )
+    loop.start_song(loop.ctx.available_charts[0])
+    return loop
+
+
+def test_s_turns_the_microphone_off_and_on(tmp_path: Path) -> None:
+    """麥克風關閉時丟掉它的打擊，重新打開後只收新的；F／J 一直有效。"""
+    loop = _mic_loop(tmp_path)
+    mic_hit = HitEvent(t=100.1, label=SoundLabel.KNOCK, conf=0.9)
+    assert loop.ctx.mic_on
+
+    loop.hit_queue.put(mic_hit)
+    loop.step([_key_event(pygame.K_s)], now=100.1)
+    assert not loop.ctx.mic_on
+    assert loop.ctx.last_detection is None
+    loop.step([_key_event(pygame.K_f)], now=100.2)
+    assert loop.ctx.last_detection == HitEvent(t=100.2, label=SoundLabel.CLAP, conf=1.0)
+
+    loop.step([_key_event(pygame.K_s)], now=100.3)
+    assert loop.ctx.mic_on
+    assert loop.ctx.last_detection.label == SoundLabel.CLAP  # 關閉時的打擊沒有累積下來
+    loop.hit_queue.put(mic_hit)
+    loop.step([], now=100.4)
+    assert loop.ctx.last_detection == mic_hit
+    loop.step([_key_event(pygame.K_f)], now=100.5)
+    assert loop.ctx.last_detection.label == SoundLabel.CLAP
+
+
+def test_s_does_nothing_without_a_microphone(tmp_path: Path) -> None:
     loop = _playing_loop(tmp_path)
+    assert not loop.ctx.mic_available
+    loop.step([_key_event(pygame.K_s)], now=100.1)
+    assert not loop.ctx.mic_on
+
+
+def test_typing_on_the_login_screen_does_not_toggle_the_microphone(tmp_path: Path) -> None:
+    """帳號或密碼裡的 S 只是文字；離開登入畫面後，S 才會開關麥克風。"""
+    loop = _mic_loop(tmp_path)
     loop._enter_auth()
     loop.step([_key_event(pygame.K_s), pygame.event.Event(pygame.TEXTINPUT, text="s")], now=100.1)
     assert loop.ctx.auth_username == "s"
-    assert loop.ctx.keyboard_mode
+    assert loop.ctx.mic_on
 
     loop.ctx.state = GameState.SONG_SELECT
     loop.step([_key_event(pygame.K_s)], now=100.2)
-    assert not loop.ctx.keyboard_mode
+    assert not loop.ctx.mic_on
 
 
-def test_key_hints_are_drawn_only_in_keyboard_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """鍵盤模式才顯示 F／J 提示；用麥克風玩時不顯示。"""
+def test_key_hints_and_microphone_status_are_drawn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """選歌、校正、遊玩畫面都要顯示按鍵提示和麥克風狀態。"""
     from tempobeat.ui.renderer import TempoBeatRenderer
 
     screen = pygame.display.set_mode((1280, 720), pygame.HIDDEN)
@@ -1084,18 +1114,23 @@ def test_key_hints_are_drawn_only_in_keyboard_mode(tmp_path: Path, monkeypatch: 
         return draw_text(screen, text, *args, **kwargs)
 
     monkeypatch.setattr(renderer, "_draw_text", record)
-    loop = _playing_loop(tmp_path)
+    loop = _mic_loop(tmp_path)
     loop.start_calibration(now=200.0)
 
     hints = {
-        GameState.SONG_SELECT: "鍵盤模式：",
-        GameState.CALIBRATION: "鍵盤模式：",
+        GameState.SONG_SELECT: "F 拍手、J 拍桌",
+        GameState.CALIBRATION: "按 F 或 J",
         GameState.PLAYING: "拍手 [F]",
     }
-    for keyboard_mode in (True, False):
-        loop.ctx.keyboard_mode = keyboard_mode
+    statuses = {
+        (True, True): "麥克風：開 [S]",
+        (True, False): "麥克風：關 [S]",
+        (False, False): "麥克風：無法使用",
+    }
+    for (loop.ctx.mic_available, loop.ctx.mic_on), status in statuses.items():
         for state, hint in hints.items():
             loop.ctx.state = state
             drawn.clear()
             renderer.render(screen, loop.ctx)
-            assert any(text.startswith(hint) for text in drawn) == keyboard_mode, state
+            assert any(hint in text for text in drawn), state
+            assert any(status in text for text in drawn), (state, status)

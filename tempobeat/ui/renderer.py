@@ -141,6 +141,12 @@ class TempoBeatRenderer:
         screen.blit(surf, rect)
         return rect
 
+    @staticmethod
+    def _mic_status(ctx: GameContext) -> str:
+        if not ctx.mic_available:
+            return "麥克風：無法使用"
+        return f"麥克風：{'開' if ctx.mic_on else '關'} [S]"
+
     def render(self, screen: pygame.Surface, ctx: GameContext) -> None:
         now = time.monotonic()
         if ctx.state == GameState.TITLE:
@@ -382,9 +388,8 @@ class TempoBeatRenderer:
             txt_col = INK if (selected and accent == KNOCK_COLOR) else TEXT_PRIMARY
             self._draw_text(screen, "▶ 拍桌兩下開始" if selected else "拍手 → / ← 拍桌", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
 
-        if ctx.keyboard_mode:
-            hint = "鍵盤模式：← → 選歌 • Enter 開始 • 遊玩時按 F 拍手、J 拍桌 • S 關閉鍵盤模式"
-            self._draw_text(screen, hint, self.font_sm, KNOCK_COLOR, SCREEN_WIDTH // 2, 632, center=True)
+        hint = f"← → 選歌 • Enter 開始 • 遊玩時可按 F 拍手、J 拍桌 • {self._mic_status(ctx)}"
+        self._draw_text(screen, hint, self.font_sm, KNOCK_COLOR, SCREEN_WIDTH // 2, 632, center=True)
 
     # ------------------------------------------------------------------
     # 3. CALIBRATION
@@ -404,8 +409,7 @@ class TempoBeatRenderer:
         self._draw_card(screen, card, WHITE, radius=24, shadow=8)
 
         self._draw_text(screen, "請跟著節拍器穩定拍手或敲擊", self.font_lg, INK, 640, 175, center=True)
-        if ctx.keyboard_mode:
-            self._draw_text(screen, "鍵盤模式：跟著節拍按 F 或 J", self.font_md, CLAP_COLOR, 640, 216, center=True)
+        self._draw_text(screen, f"也可以按 F 或 J • {self._mic_status(ctx)}", self.font_md, CLAP_COLOR, 640, 216, center=True)
 
         # Visual metronome orb
         orb_col = KNOCK_COLOR if beat_idx < 0 else CLAP_COLOR
@@ -524,6 +528,12 @@ class TempoBeatRenderer:
 
         draw_mascot(screen, TRACK_LEFT + 605, 64, now, CLAP_COLOR, bpm=tl.chart.bpm, mood=self._mascot_mood, scale=0.88)
 
+        # Microphone status, left of the pause button
+        mic_box = pygame.Rect(926, 24, 160, 46)
+        self._draw_card(screen, mic_box, PANEL_BG, radius=12, shadow=3, border_w=2)
+        mic_col = TEXT_PRIMARY if ctx.mic_on else WRONG_COLOR
+        self._draw_text(screen, self._mic_status(ctx), self.font_sm, mic_col, mic_box.centerx, mic_box.centery, center=True)
+
         # Top-right Pause button [P / Esc]
         pause_btn = pygame.Rect(1100, 24, 130, 46)
         self._draw_card(screen, pause_btn, KNOCK_COLOR if ctx.paused else PANEL_BG, radius=12, shadow=3, border_w=2)
@@ -565,9 +575,7 @@ class TempoBeatRenderer:
             self._draw_card(screen, tag, lane_col, radius=14, shadow=3, border_w=3)
             tcol = WHITE if lane_col == CLAP_COLOR else INK
             self._draw_text(screen, label_txt, self.font_md, tcol, tag.centerx, tag.centery - 12, center=True)
-            if ctx.keyboard_mode:
-                sub_txt = f"{sub_txt} [{key_txt}]"
-            self._draw_text(screen, sub_txt, self.font_sm, tcol, tag.centerx, tag.centery + 14, center=True)
+            self._draw_text(screen, f"{sub_txt} [{key_txt}]", self.font_sm, tcol, tag.centerx, tag.centery + 14, center=True)
 
             # Target pad on conveyor at JUDGE_X (flashes brightly when triggered)
             is_hit_lit = (
@@ -684,7 +692,7 @@ class TempoBeatRenderer:
             cd_box = pygame.Rect(SCREEN_WIDTH // 2 - 150, 165, 300, 96)
             self._draw_card(screen, cd_box, KNOCK_COLOR, radius=18, shadow=5, border_w=3)
             self._draw_text(screen, f"準備倒數 {cd_num}", self.font_lg, INK, cd_box.centerx, cd_box.centery - 10, center=True)
-            ready_txt = "準備按鍵：F 拍手 / J 拍桌" if ctx.keyboard_mode else "雙手就位：準備拍手 / 拍桌"
+            ready_txt = "雙手就位：準備拍手 / 拍桌" if ctx.mic_on else "準備按鍵：F 拍手 / J 拍桌"
             self._draw_text(screen, ready_txt, self.font_sm, INK, cd_box.centerx, cd_box.centery + 24, center=True)
 
         # Bottom full-width song progress bar (detection box removed)
