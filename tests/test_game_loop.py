@@ -1057,16 +1057,16 @@ def test_renderer_draws_every_state(tmp_path: Path) -> None:
         renderer.render(screen, loop.ctx)
 
 
-def test_typing_k_on_the_login_screen_does_not_toggle_keyboard_mode(tmp_path: Path) -> None:
-    """帳號或密碼裡的 K 只是文字；離開登入畫面後，K 才會開關鍵盤模式。"""
+def test_typing_s_on_the_login_screen_does_not_toggle_keyboard_mode(tmp_path: Path) -> None:
+    """帳號或密碼裡的 S 只是文字；離開登入畫面後，S 才會開關鍵盤模式。"""
     loop = _playing_loop(tmp_path)
     loop._enter_auth()
-    loop.step([_key_event(pygame.K_k), pygame.event.Event(pygame.TEXTINPUT, text="k")], now=100.1)
-    assert loop.ctx.auth_username == "k"
+    loop.step([_key_event(pygame.K_s), pygame.event.Event(pygame.TEXTINPUT, text="s")], now=100.1)
+    assert loop.ctx.auth_username == "s"
     assert loop.ctx.keyboard_mode
 
     loop.ctx.state = GameState.SONG_SELECT
-    loop.step([_key_event(pygame.K_k)], now=100.2)
+    loop.step([_key_event(pygame.K_s)], now=100.2)
     assert not loop.ctx.keyboard_mode
 
 

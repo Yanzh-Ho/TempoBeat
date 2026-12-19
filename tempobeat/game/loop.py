@@ -342,7 +342,7 @@ class GameLoop:
                 except queue.Empty:
                     break
         if self.ctx.state != GameState.AUTH:
-            # 登入畫面要打字，帳號或密碼裡的 K 不能切換鍵盤模式
+            # 登入畫面要打字，帳號或密碼裡的 S 不能切換鍵盤模式
             events.extend(self.keyboard.process_pygame_events(pygame_events, now=now))
         self.ctx.keyboard_mode = self.keyboard.enabled
         return events

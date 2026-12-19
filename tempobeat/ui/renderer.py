@@ -381,7 +381,7 @@ class TempoBeatRenderer:
             self._draw_text(screen, "▶  拍桌兩下開始" if selected else "拍手→ / ←拍桌", self.font_md, txt_col, btn.centerx, btn.centery, center=True)
 
         if ctx.keyboard_mode:
-            hint = "鍵盤模式：← → 選歌  •  Enter 開始  •  遊玩時按 F 拍手、J 拍桌  •  K 關閉鍵盤模式"
+            hint = "鍵盤模式：← → 選歌  •  Enter 開始  •  遊玩時按 F 拍手、J 拍桌  •  S 關閉鍵盤模式"
             self._draw_text(screen, hint, self.font_sm, KNOCK_COLOR, SCREEN_WIDTH // 2, 632, center=True)
 
     # ------------------------------------------------------------------

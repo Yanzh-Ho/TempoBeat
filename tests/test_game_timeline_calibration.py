@@ -305,12 +305,12 @@ def test_timeline_visual_and_judgement_aligned_with_audio_offset(
 
 
 def test_keyboard_handler_toggle_and_mapping() -> None:
-    """驗證 K 切換鍵盤備援開關，以及 F/J 鍵正確產生 CLAP/KNOCK 事件。"""
+    """驗證 S 切換鍵盤備援開關，以及 F/J 鍵正確產生 CLAP/KNOCK 事件。"""
     handler = KeyboardInputHandler(enabled=False)
 
     ev_f = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f)
     ev_j = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_j)
-    ev_toggle = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_k)
+    ev_toggle = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_s)
 
     assert handler.process_pygame_events([ev_f, ev_j], now=5.0) == []
 

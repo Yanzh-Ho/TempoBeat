@@ -38,7 +38,7 @@
 ## 開發文件
 - 設計文件：[docs/DESIGN.md](docs/DESIGN.md)
 - 給 AI agent 的規則：[AGENTS.md](AGENTS.md)
-- 啟動遊戲：`python -m tempobeat`（用 `--device "Seiren"` 指定麥克風；`--keyboard` 改用鍵盤，F 拍手、J 敲擊；除了登入畫面，隨時可按 K 開關鍵盤模式）
+- 啟動遊戲：`python -m tempobeat`（用 `--device "Seiren"` 指定麥克風；`--keyboard` 改用鍵盤，F 拍手、J 敲擊；除了登入畫面，隨時可按 S 開關鍵盤模式）
 - 需要 `data/models/classifier.joblib`（不在 git 裡，用 `tools/segment.py` 和 `tools/train.py` 產生，或從組員那裡複製）和 `assets/music/` 的音檔
 - 執行測試：`python -m pytest`
 
