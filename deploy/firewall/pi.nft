@@ -27,7 +27,7 @@ table inet tempobeat {
     # 容器裡的 Prometheus 抓 Pi 上的 node_exporter。br-* 是 Compose 建立的網路
     iifname "br-*" tcp dport 9100 accept
 
-    # 開發用，demo 前刪掉這行
+    # 遠端維護用，demo 時也保留
     iifname "tailscale0" tcp dport 22 accept
 
     counter comment "dropped"
