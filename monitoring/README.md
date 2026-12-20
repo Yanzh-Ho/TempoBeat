@@ -18,12 +18,17 @@
 
 ## 本機 / VM 快速測試
 
+先從範本建立 `.env` 並設定 `GF_ADMIN_PASSWORD`（`.env` 已在 `.gitignore` 中，不會進入 git）：
+
 ```bash
 cd monitoring
+cp .env.example .env
+chmod 600 .env
+# 編輯 .env，填入 GF_ADMIN_PASSWORD=<你的密碼>
 docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
 ```
 
-- Grafana：`http://localhost:3000/grafana/`（預設帳密 `admin` / `tempobeat`）
+- Grafana：`http://localhost:3000/grafana/`（帳密以 `monitoring/.env` 設定為準）
 - Prometheus：`http://localhost:9090/`
 
 ## 搭配 Nginx 反向代理（`/grafana/`）
