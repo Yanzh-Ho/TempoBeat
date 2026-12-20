@@ -154,6 +154,7 @@ Seiren V3 Mini ──USB──▶ 筆電：音訊 process（A、B）
 
 - 所有時間戳一律使用 `time.monotonic()`。它是整個系統共用的時鐘，跨 process 也能直接比較。
 - **Windows 上要用 Python 3.13 以上。** 3.12 以前的 `time.monotonic()` 在 Windows 上每 15.6 ms 才更新一次，對 ±60 ms 的判定窗口來說太粗；3.13 起改用高精度時鐘。檢查方式：`python -c "import time; print(time.get_clock_info('monotonic'))"`，`resolution` 要遠小於 0.001。
+- **不要使用 PortAudio 的 `inputBufferAdcTime`**，它在 Windows 上會晚 20–30 ms。打擊時間由 `tempobeat/audio/capture.py` 的 `SampleClock` 用樣本位置推算（[數據](results/2026-12-21_timestamp-bias-laptop.md)）。
 - 遊戲端在呼叫 `pygame.mixer.music.play()` 的當下記錄 `song_start = time.monotonic()`。歌曲時間就是 `monotonic() - song_start`。
 - **不要使用 `pygame.mixer.music.get_pos()`**，它不準。
 - 輸出延遲、輸入延遲、玩家習慣性的搶拍或拖拍，全部由 **`audio_offset`** 這一個數字吸收。
