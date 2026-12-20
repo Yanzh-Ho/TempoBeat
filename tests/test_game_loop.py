@@ -974,7 +974,13 @@ def test_result_records_score_for_logged_in_user(tmp_path: Path) -> None:
     """登入的玩家打完一首歌，結算時成績只寫入排行榜一次。"""
     store = LeaderboardStore(tmp_path / "scores.db")
     assert store.register_user("Player", "secret")[0]
-    loop = _playing_loop(tmp_path, leaderboard_store=store)
+    notified: list[int] = []
+    loop = _playing_loop(
+        tmp_path,
+        leaderboard_store=store,
+        # 通知同步時，成績必須已經寫進資料庫
+        on_score_recorded=lambda: notified.append(len(store.get_pending_reports(10))),
+    )
     loop.ctx.current_user = "Player"
 
     loop.step([_key_event(pygame.K_f)], now=101.0)
@@ -983,6 +989,7 @@ def test_result_records_score_for_logged_in_user(tmp_path: Path) -> None:
     loop.step([], now=102.1 + loop.finish_delay_sec)
     assert loop.ctx.state == GameState.RESULT
     assert loop.ctx.last_rank == 1
+    assert notified == [1]
 
     entries = store.get_top_scores("Integration Test Song")
     assert len(entries) == 1

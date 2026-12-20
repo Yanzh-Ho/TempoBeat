@@ -34,7 +34,7 @@
 - **[pygame-ce](https://pyga.me/)**：遊戲畫面、鍵盤輸入和音樂播放。
 - **multiprocessing**（Python 內建）：把音訊和遊戲分成兩個 process，畫面卡頓時不會影響打擊偵測。
 - **SQLite**（Python 內建）：儲存帳號和本機排行榜。
-- **周邊服務（開發中）**：Docker Compose、Nginx、Prometheus、Grafana、systemd、nftables。
+- **周邊服務**：Docker Compose、Nginx、Prometheus、Grafana、systemd、nftables。
 
 ## 執行流程
 - **環境與硬體準備**：接上麥克風，擺好麥克風和敲擊板，確認麥克風沒有靜音，再啟動遊戲。
@@ -57,7 +57,7 @@
 附近沒有音符時的空打，以及被判斷為雜音的聲音，都不會扣分。
 
 ## 系統架構、流程圖
-> 兩張圖畫的是完整設計。遊戲已經可以玩；Pi 上的排行榜服務、成績同步和監控還在開發中。
+> 兩張圖畫的是完整設計。遊戲已經可以玩；Pi 上的排行榜和監控已經部署，遊戲 FPS 和事件延遲的監控（選做）還沒做。
 
 - **系統架構**：筆電上有音訊和遊戲兩個 process，Pi 用 Docker Compose 執行排行榜和監控，兩台機器透過手機熱點連線。
 
@@ -99,6 +99,9 @@ python -m tempobeat --keyboard                 # 不開麥克風，只用鍵盤
 ```
 
 Windows 會把同一支麥克風列成好幾個裝置，所以名稱要加上 `WASAPI`，只寫 `Seiren` 會因為符合多個裝置而失敗。第一次使用前，先依 [docs/recording.md](docs/recording.md) 關閉音訊增強並設定麥克風音量。
+
+### 把成績送到中央排行榜（選用）
+把 `deploy/laptop.env.example` 複製成 repo 根目錄的 `.env`，填入 Pi 的位址和 token（向組員索取），再重新啟動遊戲。登入帳號玩完一首歌，成績會在背景送到 Pi，手機打開 `http://<Pi 的 IP>/` 就看得到。連不上時成績留在本機，之後會自動補送。
 
 ### 操作方式
 

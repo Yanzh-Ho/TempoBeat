@@ -221,6 +221,14 @@ def test_arguments_and_chart_order(tmp_path) -> None:
     assert [p.stem for p in launcher.find_charts(tmp_path)] == ["happy_birthday", "apt", "zzz"]
 
 
+def test_game_runs_without_a_configured_server(tmp_path, monkeypatch, capsys) -> None:
+    for key in ("TEMPOBEAT_SERVER_URL", "TEMPOBEAT_API_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+    store = LeaderboardStore(tmp_path / "scores.db")
+    assert launcher.start_score_sync(store, tmp_path / ".env") is None
+    assert "TEMPOBEAT_SERVER_URL" in capsys.readouterr().err
+
+
 def test_audio_process_does_not_load_pygame() -> None:
     """The audio process imports audio_link; pygame there would waste memory on the Pi."""
     code = "import sys, tempobeat.audio_link; sys.exit('pygame' in sys.modules)"
