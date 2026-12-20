@@ -13,8 +13,16 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from uuid import UUID, uuid4
+
+from tempobeat.shared.score import ScoreReport, is_valid_username
 
 DEFAULT_DB_PATH = Path.home() / ".tempobeat" / "tempobeat.db"
+
+# scores.synced 的值（DESIGN §3.6）
+SYNC_PENDING = 0   # 還沒送到伺服器
+SYNC_DONE = 1      # 伺服器已收下
+SYNC_NEVER = -1    # 不送：加入同步功能之前的舊成績，或是伺服器不會接受的資料
 
 
 @dataclass(frozen=True)
@@ -82,6 +90,15 @@ class LeaderboardStore:
                 ON scores (chart_title, score DESC, hit_rate DESC, max_combo DESC);
                 """
             )
+            # 舊的資料庫沒有同步用的欄位。已經存在的成績會得到預設值，也就是不同步
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(scores)")}
+            for name, definition in (
+                ("uuid", "TEXT"),
+                ("played_at", "TEXT"),
+                ("synced", f"INTEGER NOT NULL DEFAULT {SYNC_NEVER}"),
+            ):
+                if name not in columns:
+                    conn.execute(f"ALTER TABLE scores ADD COLUMN {name} {definition}")
 
     def register_user(self, username: str, password: str) -> tuple[bool, str]:
         """註冊新帳號；回傳 (成功與否, 訊息)。"""
@@ -90,6 +107,8 @@ class LeaderboardStore:
             return False, "請輸入帳號名稱"
         if len(clean_name) > 16:
             return False, "帳號名稱最多 16 字元"
+        if not is_valid_username(clean_name):
+            return False, "帳號只能用英文、數字和底線"
         if len(password) < 3:
             return False, "密碼至少需要 3 個字元"
 
@@ -139,24 +158,43 @@ class LeaderboardStore:
         stars: int,
         max_combo: int,
     ) -> int:
-        """登錄成績到該曲目排行榜，回傳本次在該曲目的名次（1-based）。"""
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+        """登錄成績到該曲目排行榜，回傳本次在該曲目的名次（1-based）。
+
+        成績會標記成等待同步，由 score_sync.py 在背景送到伺服器。
+        """
+        now = datetime.now().astimezone()
+        score_id = uuid4()
         clean_rate = round(float(hit_rate), 4)
 
         with closing(self._connect()) as conn, conn:
             user_row = conn.execute(
-                "SELECT id FROM users WHERE username_key = ?",
+                "SELECT id, username FROM users WHERE username_key = ?",
                 (username.strip().lower(),),
             ).fetchone()
             if user_row is None:
                 return 1
 
+            try:
+                ScoreReport(
+                    score_id, user_row["username"], chart_title,
+                    int(score), clean_rate, int(stars), int(max_combo), now,
+                )
+                synced = SYNC_PENDING
+            except ValueError:
+                synced = SYNC_NEVER  # 例如以前註冊的中文帳號：只留在本機排行榜
+
             cur = conn.execute(
                 """
-                INSERT INTO scores (user_id, chart_title, score, hit_rate, stars, max_combo, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO scores (
+                    user_id, chart_title, score, hit_rate, stars, max_combo, created_at,
+                    uuid, played_at, synced
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (int(user_row["id"]), chart_title, int(score), clean_rate, int(stars), int(max_combo), now_str),
+                (
+                    int(user_row["id"]), chart_title, int(score), clean_rate, int(stars), int(max_combo),
+                    now.strftime("%Y-%m-%d %H:%M"), str(score_id), now.isoformat(), synced,
+                ),
             )
             inserted_id = int(cur.lastrowid)
 
@@ -181,6 +219,39 @@ class LeaderboardStore:
                 ),
             ).fetchone()
             return int(rank_row["rk"]) if rank_row is not None else 1
+
+    def get_pending_reports(self, limit: int) -> list[ScoreReport]:
+        """還沒送到伺服器的成績，先打的排前面。"""
+        with closing(self._connect()) as conn, conn:
+            rows = conn.execute(
+                """
+                SELECT s.uuid, u.username, s.chart_title, s.score, s.hit_rate, s.stars, s.max_combo, s.played_at
+                FROM scores s
+                JOIN users u ON u.id = s.user_id
+                WHERE s.synced = ?
+                ORDER BY s.id
+                LIMIT ?
+                """,
+                (SYNC_PENDING, int(limit)),
+            ).fetchall()
+        return [
+            ScoreReport(
+                id=UUID(r["uuid"]),
+                username=r["username"],
+                song=r["chart_title"],
+                score=r["score"],
+                hit_rate=r["hit_rate"],
+                stars=r["stars"],
+                max_combo=r["max_combo"],
+                played_at=datetime.fromisoformat(r["played_at"]),
+            )
+            for r in rows
+        ]
+
+    def set_synced(self, score_id: UUID, synced: int) -> None:
+        """記錄一筆成績的同步結果（SYNC_DONE 或 SYNC_NEVER）。"""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE scores SET synced = ? WHERE uuid = ?", (synced, str(score_id)))
 
     def get_top_scores(self, chart_title: str, limit: int = 5) -> list[LeaderboardEntry]:
         """取得指定曲目的前幾名排行榜。"""

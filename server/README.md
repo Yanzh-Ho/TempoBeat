@@ -31,7 +31,7 @@ python -m pytest tests/test_server_api.py
 
 ### `POST /api/scores`
 
-要帶 `Authorization: Bearer <TEMPOBEAT_API_TOKEN>`。欄位是**提案**，等 C 和 E 定案 `ScoreReport` 之後再對齊：
+要帶 `Authorization: Bearer <TEMPOBEAT_API_TOKEN>`。欄位就是契約 `ScoreReport`（[tempobeat/shared/score.py](../tempobeat/shared/score.py)），兩邊的限制要一致：
 
 | 欄位 | 型別 | 限制 |
 |---|---|---|
@@ -50,7 +50,7 @@ python -m pytest tests/test_server_api.py
 |---|---|---|
 | `201`、`200` | 已存入；`200` 是之前就收過同一個 `id` | 標記 `synced = 1` |
 | `401` | token 錯誤 | 保留，檢查 `.env` |
-| `413`、`422` | 資料不符合格式 | 重送也不會成功，不要一直重試 |
+| `413`、`422` | 資料不符合格式 | 重送也不會成功，標記 `synced = -1`，不再送 |
 | `429`、`5xx`、連不上 | 送太快，或伺服器沒開 | 保留，稍後重試 |
 
 rate limit 是每個 IP 每秒 5 筆，可以一次連送約 20 筆。

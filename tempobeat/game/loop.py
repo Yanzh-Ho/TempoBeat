@@ -117,6 +117,7 @@ class GameLoop:
         play_click_fn: Callable[[], float] | None = None,
         require_auth: bool = False,
         leaderboard_store: LeaderboardStore | None = None,
+        on_score_recorded: Callable[[], None] | None = None,
     ) -> None:
         self.screen = screen
         self.hit_queue = hit_queue
@@ -129,6 +130,7 @@ class GameLoop:
         self.play_click_fn = play_click_fn or self._default_play_click
         self.require_auth = require_auth
         self.leaderboard_store = leaderboard_store or LeaderboardStore()
+        self.on_score_recorded = on_score_recorded  # 在主迴圈裡呼叫，不能等待
         self._leaderboard_return_state = GameState.SONG_SELECT
         self._chart_title_cache: dict[Path, str] = {}
 
@@ -745,6 +747,8 @@ class GameLoop:
                                 stars=self._result_stars_earned,
                                 max_combo=tr.max_combo,
                             )
+                            if self.on_score_recorded is not None:
+                                self.on_score_recorded()
                         else:
                             self.ctx.last_rank = None
                         self._refresh_leaderboard(tl.chart.title)

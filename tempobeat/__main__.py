@@ -5,7 +5,8 @@
     python -m tempobeat --keyboard           # 不開麥克風，只用鍵盤
 
 鍵盤 F 拍手、J 敲擊隨時都能用；按 S 開關麥克風。麥克風或模型有問題時，遊戲會顯示原因，
-仍然可以用鍵盤玩。只想看畫面、跳過校正時，用 UI 預覽程式：python -m tempobeat.ui
+仍然可以用鍵盤玩。成績會在背景送到 Pi 的中央排行榜，設定寫在 .env（見 deploy/laptop.env.example）；
+沒有設定或連不上時只存在本機。只想看畫面、跳過校正時，用 UI 預覽程式：python -m tempobeat.ui
 """
 
 from __future__ import annotations
@@ -20,7 +21,9 @@ import pygame
 
 from tempobeat.audio_link import AudioLink
 from tempobeat.classifier.model import MODEL_PATH
+from tempobeat.game.leaderboard import LeaderboardStore
 from tempobeat.game.loop import GameContext, GameLoop, GameState, RendererProtocol
+from tempobeat.game.score_sync import ScoreSync, load_server_config
 from tempobeat.ui.renderer import TempoBeatRenderer
 from tempobeat.ui.theme import PANEL_BG, SCREEN_HEIGHT, SCREEN_WIDTH, WHITE, load_cjk_font
 
@@ -129,9 +132,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def start_score_sync(store: LeaderboardStore, env_path: Path = ROOT / ".env") -> ScoreSync | None:
+    """啟動成績同步。沒有設定伺服器時回傳 None，遊戲照常執行。"""
+    try:
+        config = load_server_config(env_path)
+    except (OSError, ValueError) as error:
+        print(f"成績只存在本機，不會同步到中央排行榜：{error}", file=sys.stderr)
+        return None
+    sync = ScoreSync(store, config)
+    sync.start()
+    return sync
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     audio = None if args.keyboard else AudioLink(args.model.resolve(), args.device)
+    sync = None
     try:
         if audio:
             audio.start()  # 先啟動：載入模型要幾秒，正好和開視窗同時進行
@@ -140,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         pygame.key.stop_text_input()  # 登入畫面才需要文字輸入
         screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         pygame.display.set_caption("TempoBeat")
+        store = LeaderboardStore()
+        sync = start_score_sync(store)
         game = TempoBeatGame(
             screen=screen,
             audio=audio,
@@ -147,11 +165,15 @@ def main(argv: list[str] | None = None) -> int:
             music_dir=ROOT / "assets" / "music",
             renderer=NoticeRenderer(TempoBeatRenderer(), audio),
             require_auth=True,
+            leaderboard_store=store,
+            on_score_recorded=sync.notify if sync else None,
         )
         game.run()
     except KeyboardInterrupt:
         pass
     finally:
+        if sync:
+            sync.stop()
         if audio:
             audio.stop()
         pygame.quit()

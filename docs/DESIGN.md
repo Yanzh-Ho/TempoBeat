@@ -164,6 +164,7 @@ Seiren V3 Mini ──USB──▶ 筆電：音訊 process（A、B）
 |---|---|---|
 | 打擊事件 | [events.py](../tempobeat/shared/events.py) | `HitEvent(t: float, label: SoundLabel, conf: float)`，其中 `SoundLabel` ∈ {`clap`, `knock`, `reject`} |
 | 譜面 | [chart.py](../tempobeat/shared/chart.py) | `load_chart(path) -> Chart`，`Chart.notes` 是依時間排序的 `Note(time, label, beat)` |
+| 成績 | [score.py](../tempobeat/shared/score.py) | `ScoreReport(id, username, song, score, hit_rate, stars, max_combo, played_at)`，遊戲送到中央排行榜的一筆成績，見 §3.6 |
 
 鍵盤模擬輸入也要產生同樣格式的 `HitEvent`（`conf=1.0`），讓遊戲端不必區分輸入來源。
 
@@ -268,9 +269,12 @@ Pi 3B 只有 1GB RAM，要同時跑系統、Nginx、成績 API、Prometheus 和 
 #### 成績同步：本機優先
 
 - 結算時，遊戲先把成績寫進筆電本機的 SQLite（`tempobeat/game/leaderboard.py` 的 `LeaderboardStore`），本機排行榜立刻看得到。
-- 背景執行緒把 `synced = 0` 的成績 POST 到伺服器：成功就標記為已同步；失敗就留著，每 30 秒或下次結算時再試。**同步不能卡住遊戲主迴圈。**
+- 背景執行緒（`tempobeat/game/score_sync.py`）把 `synced = 0` 的成績 POST 到伺服器：成功就標記為已同步（`1`）；失敗就留著，每 30 秒或下次結算時再試。**同步不能卡住遊戲主迴圈。**
+- `synced = -1` 的成績不會送出，只留在本機排行榜：加入同步功能之前的舊成績，以及伺服器不接受的資料（413、422，或以前註冊的中文帳號）。
+- 訪客的成績不存，所以也不會同步。
+- 筆電的 `.env` 沒有設定 `TEMPOBEAT_SERVER_URL` 和 `TEMPOBEAT_API_TOKEN` 時不同步，啟動時會在終端機顯示原因，遊戲照常執行。
 - 每筆成績帶一個遊戲端產生的 `id`（UUID），伺服器靠它去除重複，所以重送不會變成兩筆。
-- 送出的資料格式是新契約 `ScoreReport`，放在 `tempobeat/shared/`，欄位由 C 和 E 在 PR 2 決定。至少包含：`id`、帳號名稱、歌曲、分數、命中率、星數、最大 combo、時間。**不包含密碼或密碼雜湊。**
+- 送出的資料格式是契約 `ScoreReport`（§3.4），**不包含密碼或密碼雜湊**。伺服器在容器裡，不能 import 遊戲的程式，所以 `server/api.py` 另外寫了一份相同的限制；修改時兩邊要一起改，`tests/test_server_api.py` 會檢查是否一致。
 - 伺服器端要再驗證一次帳號名稱（`^[A-Za-z0-9_]{1,16}$`）和各數值的範圍，避免奇怪的資料出現在網頁上（例如 XSS）。
 
 #### 寫入保護
@@ -298,6 +302,7 @@ Pi 上有兩個和 Docker 有關的陷阱：
 
 - 手機熱點用 DHCP 分配 IP，每次 demo 的 IP 可能不一樣。筆電從 `TEMPOBEAT_SERVER_URL` 讀取 Pi 的位址；有做自訂 exporter 時，Prometheus 的設定檔也要寫筆電的 IP。demo 前在 Pi 上用 `ip addr`、在筆電上用 `ipconfig` 各查一次並更新。
 - 筆電可以先試 `http://pi.local`（mDNS），能用就不必每次改 IP。有的手機熱點會擋 mDNS，要在 demo 用的熱點上測過。
+- `pi.local` 會同時查到 IPv6 和 IPv4。Pi 的防火牆只接受 `fe80::/10` 的 IPv6，所以成績同步優先用 IPv4；先試公開的 IPv6 會等到逾時，每筆慢 5 秒。
 - 區網 DNS（dnsmasq）是選做項目，見 §5。
 
 ## 4. 分類器與資料
@@ -374,7 +379,7 @@ Pi 上有兩個和 Docker 有關的陷阱：
 | C | 成績同步改從筆電送到 Pi |
 | E | 依 [deploy/README.md](../deploy/README.md) 設定 Pi：移除舊的 `tempobeat.service`，安裝 Docker 和 `tempobeat-server.service`；寫 `server/`；在 Pi 上量記憶體（§3.6） |
 
-Pi 已在 2026-12-20 換成新架構，`server/` 和 `monitoring/` 都已部署並通過驗收，見[部署結果](results/2026-12-20_server-deploy-pi.md)。遊戲端的成績同步還沒寫。
+Pi 已在 2026-12-20 換成新架構，`server/` 和 `monitoring/` 都已部署並通過驗收，見[部署結果](results/2026-12-20_server-deploy-pi.md)。遊戲端的成績同步已經寫好，在筆電的 Docker 上測過斷線補送，還沒有在熱點上對 Pi 做端到端測試。
 
 - **遊戲核心永遠比周邊服務優先。** 助教試玩的體驗才是主要評分項目。
 - 進度落後時，依序砍掉：(1) 自訂 exporter，只留 node_exporter；(2) Grafana，改用 Prometheus 內建的圖表；(3) 排行榜網頁美化，只留純 HTML 表格。**防火牆和 SSH 部署不砍。**
@@ -416,8 +421,6 @@ Pi 已在 2026-12-20 換成新架構，`server/` 和 `monitoring/` 都已部署�
 | 哪一台筆電當遊戲主機、哪一台當備用 | 全組 | 選定後不要再換：延遲、麥克風音量都跟著筆電走 |
 | 現有模型在筆電上的準確率、要不要重錄 | B | 先用小份測試集驗證，見 §4.2 |
 | 分數公式 | C | — |
-| `ScoreReport` 的欄位 | C、E | PR 2 決定，最少欄位見 §3.6 |
-| `feat/db` 合進 main，以及本機 DB 加上 `synced` 欄位和成績 UUID | C | 在 `feat/db` 合進 main 之後做 |
 | demo 的熱點用哪支手機 | E | 2026-12-20 測試用的熱點可以用 `pi.local`。換手機的話要重測，見 §3.6 |
 
 ## 11. 與課程的對應
