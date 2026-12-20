@@ -1,0 +1,19 @@
+# 安裝在 Pi 的 /etc/systemd/system/，步驟見 deploy/README.md。
+[Unit]
+Description=TempoBeat server (Docker Compose)
+Requires=docker.service
+After=docker.service
+
+[Service]
+# 容器在背景執行，個別掛掉時由 Compose 的 restart 設定重啟。
+# 這裡不 build：demo 現場可能沒有網路，映像檔由 deploy.sh 事先準備好。
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/tempobeat/server
+ExecStart=/usr/bin/docker compose --env-file /etc/tempobeat/.env up -d --no-build --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file /etc/tempobeat/.env down
+TimeoutStartSec=300
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

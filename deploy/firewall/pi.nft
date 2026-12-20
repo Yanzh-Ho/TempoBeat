@@ -4,11 +4,12 @@
 #   sudo nft -c -f pi.nft               只檢查語法
 #   sudo systemctl reload nftables      修改後重新載入。不要用 restart 或 stop：會清掉所有規則
 #
-# 只換掉自己的 table，不用 flush ruleset：會連 Tailscale 的規則一起清掉。
+# 只換掉自己的 table，不用 flush ruleset：會連 Tailscale 和 Docker 的規則一起清掉。
 table inet tempobeat
 delete table inet tempobeat
 
 table inet tempobeat {
+  # 連到 Pi 本身
   chain input {
     type filter hook input priority filter; policy drop;
 
@@ -19,12 +20,29 @@ table inet tempobeat {
     udp sport 67 udp dport 68 accept comment "DHCP"
     iifname "wlan0" udp dport 5353 accept comment "mDNS (pi.local)"
 
-    # 熱點：SSH、node_exporter、自訂 exporter
-    iifname "wlan0" ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport { 22, 9100, 9101 } accept
-    iifname "wlan0" ip6 saddr fe80::/10 tcp dport 22 accept
+    # 熱點：SSH、Nginx。IPv4 的 80 平常由 Docker 轉送，走下面的 forward；IPv6 的走這裡
+    iifname "wlan0" ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport { 22, 80 } accept
+    iifname "wlan0" ip6 saddr fe80::/10 tcp dport { 22, 80 } accept
+
+    # 容器裡的 Prometheus 抓 Pi 上的 node_exporter。br-* 是 Compose 建立的網路
+    iifname "br-*" tcp dport 9100 accept
 
     # 開發用，demo 前刪掉這行
     iifname "tailscale0" tcp dport 22 accept
+
+    counter comment "dropped"
+  }
+
+  # 經過 Pi 轉送的連線，也就是進出容器的連線。Docker 發布的 port 不經過 input，要在這裡擋
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+
+    ct state established,related accept
+    ct state invalid drop
+    iifname { "docker0", "br-*" } accept comment "from containers"
+
+    # 這時目的 port 已經換成容器的，所以比對轉換前的 port
+    iifname "wlan0" ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } meta l4proto tcp ct status dnat ct original proto-dst 80 accept
 
     counter comment "dropped"
   }
