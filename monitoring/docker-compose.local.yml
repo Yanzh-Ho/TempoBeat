@@ -1,0 +1,12 @@
+# 本機 / VM 開發測試用 override（將 Grafana 3000 與 Prometheus 9090 發布到本機）
+services:
+  prometheus:
+    ports:
+      - "9090:9090"
+
+  grafana:
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SERVER_ROOT_URL=http://localhost:3000/grafana/
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
