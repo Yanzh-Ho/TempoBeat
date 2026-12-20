@@ -15,6 +15,7 @@ from tempobeat.game.judge import (
     TimingOffsetHint,
 )
 from tempobeat.game.loop import (
+    PAUSE_BUTTON_RECT,
     STAR_POP_START_SEC,
     STAR_POP_STEP_SEC,
     GameContext,
@@ -140,6 +141,32 @@ class TempoBeatRenderer:
         rect = surf.get_rect(center=(x, y)) if center else surf.get_rect(topleft=(x, y))
         screen.blit(surf, rect)
         return rect
+
+    def _draw_pause_button(self, screen: pygame.Surface, ctx: GameContext) -> None:
+        """Top-right pause button [P / Esc], shared by the calibration and playing screens."""
+        btn = PAUSE_BUTTON_RECT
+        self._draw_card(screen, btn, KNOCK_COLOR if ctx.paused else PANEL_BG, radius=12, shadow=3, border_w=2)
+        if ctx.paused:
+            self._draw_text(screen, "▶ 繼續 [P]", self.font_sm, INK, btn.centerx, btn.centery, center=True)
+        else:
+            # 暫停圖示用畫的：多數字型（含 Noto Sans TC）沒有 U+23F8 這個字
+            label = self._draw_text(screen, "暫停 [P]", self.font_sm, TEXT_PRIMARY, btn.centerx + 9, btn.centery, center=True)
+            for bar_x in (label.x - 18, label.x - 11):
+                pygame.draw.rect(screen, TEXT_PRIMARY, (bar_x, btn.centery - 6, 4, 12))
+
+    def _draw_pause_modal(self, screen: pygame.Surface, options: List[Tuple[str, Color]]) -> None:
+        """Dim the screen and list the pause options, one per line."""
+        dim = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+        dim.fill((10, 12, 18, 165))
+        screen.blit(dim, (0, 0))
+        modal = pygame.Rect(0, 0, 460, 146 + 48 * len(options))
+        modal.center = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
+        self._draw_card(screen, modal, PANEL_BG, radius=22, shadow=8, border_w=3)
+        self._draw_rivets(screen, modal, offset=14)
+        self._draw_text(screen, "產線暫停 PAUSED", self.font_lg, KNOCK_COLOR, modal.centerx, modal.y + 54, center=True)
+        pygame.draw.line(screen, LANE_DIVIDER, (modal.x + 32, modal.y + 92), (modal.right - 32, modal.y + 92), 2)
+        for i, (text, color) in enumerate(options):
+            self._draw_text(screen, text, self.font_md, color, modal.centerx, modal.y + 138 + 48 * i, center=True)
 
     @staticmethod
     def _mic_status(ctx: GameContext) -> str:
@@ -400,6 +427,8 @@ class TempoBeatRenderer:
         cal = ctx.calibration
         if cal is None:
             return
+        if ctx.paused and ctx.paused_at is not None:
+            now = ctx.paused_at  # 暫停時節拍器畫面停住
 
         beat_idx = cal.get_current_beat_index(now)
         beat_prog = ((now - (cal.start_time or now)) / cal.beat_interval) % 1.0
@@ -446,6 +475,18 @@ class TempoBeatRenderer:
             det_txt = f"偵測：{ev.label.value.upper()} ({ev.conf:.2f})"
             det_col = REJECT_COLOR if ev.label == SoundLabel.REJECT else PERFECT_COLOR
         self._draw_text(screen, det_txt, self.font_md, det_col, 640, 548, center=True)
+
+        self._draw_pause_button(screen, ctx)
+        if ctx.paused:
+            self._draw_pause_modal(
+                screen,
+                [
+                    ("繼續校正：按 [P] 或 [Esc]（或點右上角）", TEXT_PRIMARY),
+                    ("重新校正：按 [R]", CLAP_LIGHT),
+                    ("返回選歌：按 [Q] / [Enter]", MUTED_INK),
+                    ("回到主畫面並登出：按 [M]", MUTED_INK),
+                ],
+            )
 
     # ------------------------------------------------------------------
     # 4. PLAYING
@@ -534,16 +575,7 @@ class TempoBeatRenderer:
         mic_col = TEXT_PRIMARY if ctx.mic_on else WRONG_COLOR
         self._draw_text(screen, self._mic_status(ctx), self.font_sm, mic_col, mic_box.centerx, mic_box.centery, center=True)
 
-        # Top-right Pause button [P / Esc]
-        pause_btn = pygame.Rect(1100, 24, 130, 46)
-        self._draw_card(screen, pause_btn, KNOCK_COLOR if ctx.paused else PANEL_BG, radius=12, shadow=3, border_w=2)
-        if ctx.paused:
-            self._draw_text(screen, "▶ 繼續 [P]", self.font_sm, INK, pause_btn.centerx, pause_btn.centery, center=True)
-        else:
-            # 暫停圖示用畫的：多數字型（含 Noto Sans TC）沒有 U+23F8 這個字
-            label = self._draw_text(screen, "暫停 [P]", self.font_sm, TEXT_PRIMARY, pause_btn.centerx + 9, pause_btn.centery, center=True)
-            for bar_x in (label.x - 18, label.x - 11):
-                pygame.draw.rect(screen, TEXT_PRIMARY, (bar_x, pause_btn.centery - 6, 4, 12))
+        self._draw_pause_button(screen, ctx)
 
         # Overhead factory steel gantry beam for the robotic claw
         gantry = pygame.Rect(TRACK_LEFT, 134, TRACK_WIDTH, 16)
@@ -720,17 +752,14 @@ class TempoBeatRenderer:
 
         # Pause modal overlay
         if ctx.paused:
-            dim = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
-            dim.fill((10, 12, 18, 165))
-            screen.blit(dim, (0, 0))
-            modal = pygame.Rect(SCREEN_WIDTH // 2 - 230, SCREEN_HEIGHT // 2 - 145, 460, 290)
-            self._draw_card(screen, modal, PANEL_BG, radius=22, shadow=8, border_w=3)
-            self._draw_rivets(screen, modal, offset=14)
-            self._draw_text(screen, "產線暫停 PAUSED", self.font_lg, KNOCK_COLOR, modal.centerx, modal.y + 54, center=True)
-            pygame.draw.line(screen, LANE_DIVIDER, (modal.x + 32, modal.y + 92), (modal.right - 32, modal.y + 92), 2)
-            self._draw_text(screen, "繼續遊戲：按 [P] 或 [Esc]（或點右上角）", self.font_md, TEXT_PRIMARY, modal.centerx, modal.y + 138, center=True)
-            self._draw_text(screen, "重新開始：按 [R]", self.font_md, CLAP_LIGHT, modal.centerx, modal.y + 186, center=True)
-            self._draw_text(screen, "返回選歌：按 [Q] / [Enter]", self.font_md, MUTED_INK, modal.centerx, modal.y + 234, center=True)
+            self._draw_pause_modal(
+                screen,
+                [
+                    ("繼續遊戲：按 [P] 或 [Esc]（或點右上角）", TEXT_PRIMARY),
+                    ("重新開始：按 [R]", CLAP_LIGHT),
+                    ("返回選歌：按 [Q] / [Enter]", MUTED_INK),
+                ],
+            )
 
     # ------------------------------------------------------------------
     # 5. RESULT

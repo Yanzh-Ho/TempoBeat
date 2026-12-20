@@ -2,7 +2,7 @@
   "title": "TempoBeat 系統與遊戲監控 (Pi + Game)",
   "uid": "tempobeat-monitoring",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": { "from": "now-15m", "to": "now" },
   "panels": [
@@ -83,12 +83,12 @@
       "id": 4,
       "title": "遊戲主迴圈 FPS (筆電 :9101)",
       "type": "timeseries",
-      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "none", "min": 0, "max": 70 } },
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 1, "min": 0, "max": 70 } },
       "targets": [
         {
-          "expr": "tempobeat_fps",
+          "expr": "irate(tempobeat_frames_total[15s])",
           "legendFormat": "FPS",
           "refId": "A"
         }
@@ -96,15 +96,35 @@
     },
     {
       "id": 5,
-      "title": "音訊 Onset 到判定事件延遲 (ms)",
+      "title": "事件延遲：麥克風 onset 到判定",
       "type": "timeseries",
-      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "ms", "min": 0 } },
+      "fieldConfig": { "defaults": { "unit": "s", "min": 0, "custom": { "showPoints": "always" } } },
       "targets": [
         {
-          "expr": "tempobeat_event_latency_ms",
-          "legendFormat": "Event Latency (ms)",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(tempobeat_event_latency_seconds_bucket[30s])))",
+          "legendFormat": "中位數",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(tempobeat_event_latency_seconds_bucket[30s])))",
+          "legendFormat": "p95",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "麥克風偵測到的聲音 (每分鐘次數)",
+      "type": "timeseries",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0, "min": 0 } },
+      "targets": [
+        {
+          "expr": "sum by (sound) (rate(tempobeat_event_latency_seconds_count[30s])) * 60",
+          "legendFormat": "{{sound}}",
           "refId": "A"
         }
       ]

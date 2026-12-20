@@ -22,6 +22,8 @@ services:
       - prometheus_data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
+      # 遊戲筆電在熱點上的 IP。沒有設定時指向容器自己，只會抓不到遊戲的指標
+      - "laptop:${LAPTOP_IP:-127.0.0.1}"
     logging: *logging
 
   grafana:

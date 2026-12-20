@@ -23,12 +23,16 @@ from tempobeat.game.calibration import (
 from tempobeat.game.judge import JudgeOutcome, JudgementType
 from tempobeat.game.keyboard_input import KeyboardInputHandler
 from tempobeat.game.leaderboard import LeaderboardEntry, LeaderboardStore
+from tempobeat.game.metrics import GameMetrics
 from tempobeat.game.timeline import ChartTimeline
 from tempobeat.shared.chart import Chart, ChartError, load_chart
 from tempobeat.shared.events import HitEvent, SoundLabel
 
 # 進入結算畫面時淡出背景音樂的毫秒數
 RESULT_MUSIC_FADEOUT_MS: int = 1000
+
+# 遊玩和校正畫面右上角的暫停按鈕，UI 也用這個位置繪製
+PAUSE_BUTTON_RECT = pygame.Rect(1100, 24, 130, 46)
 
 
 class GameState(str, Enum):
@@ -118,6 +122,7 @@ class GameLoop:
         require_auth: bool = False,
         leaderboard_store: LeaderboardStore | None = None,
         on_score_recorded: Callable[[], None] | None = None,
+        metrics: GameMetrics | None = None,
     ) -> None:
         self.screen = screen
         self.hit_queue = hit_queue
@@ -131,6 +136,7 @@ class GameLoop:
         self.require_auth = require_auth
         self.leaderboard_store = leaderboard_store or LeaderboardStore()
         self.on_score_recorded = on_score_recorded  # 在主迴圈裡呼叫，不能等待
+        self.metrics = metrics or GameMetrics()
         self._leaderboard_return_state = GameState.SONG_SELECT
         self._chart_title_cache: dict[Path, str] = {}
 
@@ -364,6 +370,7 @@ class GameLoop:
                 # 關閉時也要清空 Queue，否則重新打開會一次冒出之前累積的打擊
                 if self.ctx.mic_on:
                     events.append(hit)
+                    self.metrics.observe_latency(hit.label, now - hit.t)
         if not typing:
             events.extend(self.keyboard.process_pygame_events(pygame_events, now=now))
         return events
@@ -375,6 +382,8 @@ class GameLoop:
         session.start(now)
         self.ctx.calibration = session
         self.ctx.calibration_retry_needed = is_retry
+        self.ctx.paused = False
+        self.ctx.paused_at = None
         self.ctx.error_message = None
         self.ctx.state = GameState.CALIBRATION
 
@@ -417,7 +426,7 @@ class GameLoop:
             self.start_calibration(now)
 
     def pause_game(self, now: float) -> None:
-        """暫停遊玩與音樂，凍結時間軸。"""
+        """暫停遊玩（含音樂）或延遲校正，凍結時間軸。"""
         if self.ctx.paused:
             return
         self.ctx.paused = True
@@ -433,10 +442,14 @@ class GameLoop:
             return
         if self.ctx.paused_at is not None:
             pause_dur = max(0.0, now - self.ctx.paused_at)
-            if self.ctx.timeline is not None and self.ctx.timeline.song_start is not None:
-                self.ctx.timeline.song_start += pause_dur
-            if self._finish_at is not None:
-                self._finish_at += pause_dur
+            if self.ctx.state == GameState.CALIBRATION:
+                if self.ctx.calibration is not None:
+                    self.ctx.calibration.shift(pause_dur)
+            else:
+                if self.ctx.timeline is not None and self.ctx.timeline.song_start is not None:
+                    self.ctx.timeline.song_start += pause_dur
+                if self._finish_at is not None:
+                    self._finish_at += pause_dur
         self.ctx.paused = False
         self.ctx.paused_at = None
         try:
@@ -449,6 +462,31 @@ class GameLoop:
             self.resume_from_pause(now)
         else:
             self.pause_game(now)
+
+    def _handle_pause_toggle(self, pygame_events: list[pygame.event.Event], now: float) -> bool:
+        """遊玩和校正共用：按 P／Esc 或點右上角的按鈕時切換暫停，有切換就回傳 True。"""
+        for ev in pygame_events:
+            if (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_p)) or (
+                ev.type == pygame.MOUSEBUTTONDOWN
+                and ev.button == 1
+                and PAUSE_BUTTON_RECT.collidepoint(ev.pos)
+            ):
+                self.toggle_pause(now)
+                return True
+        return False
+
+    def _leave_pause_to(self, state: GameState) -> None:
+        """從暫停畫面離開遊玩或校正。回到標題時登出（DESIGN.md §2.5）。"""
+        self.stop_music_fn(0)
+        self.ctx.paused = False
+        self.ctx.paused_at = None
+        self._pending_knock_at = None
+        if state == GameState.TITLE:
+            self.ctx.current_user = None
+            self.ctx.auth_username = ""
+            self.ctx.auth_password = ""
+            self.ctx.auth_focus = "username"
+        self.ctx.state = state
 
     def step(self, pygame_events: list[pygame.event.Event], now: float | None = None) -> None:
         """執行單幀邏輯更新（可傳入模擬時間與事件進行自動化測試）。"""
@@ -660,6 +698,23 @@ class GameLoop:
                 self._refresh_leaderboard()
 
         elif self.ctx.state == GameState.CALIBRATION:
+            if self._handle_pause_toggle(pygame_events, current_time):
+                return
+
+            if self.ctx.paused:
+                for ev in pygame_events:
+                    if ev.type == pygame.KEYDOWN:
+                        if ev.key == pygame.K_r:
+                            self.start_calibration(current_time)
+                            return
+                        if ev.key in (pygame.K_q, pygame.K_RETURN, pygame.K_SPACE):
+                            self._leave_pause_to(GameState.SONG_SELECT)
+                            return
+                        if ev.key == pygame.K_m:
+                            self._leave_pause_to(GameState.TITLE)
+                            return
+                return
+
             cal = self.ctx.calibration
             if cal is not None:
                 if not cal.is_complete(current_time):
@@ -682,18 +737,8 @@ class GameLoop:
                         self.start_song(selected_path)
 
         elif self.ctx.state == GameState.PLAYING:
-            pause_btn_rect = pygame.Rect(1100, 24, 130, 46)
-            for ev in pygame_events:
-                if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_p):
-                    self.toggle_pause(current_time)
-                    return
-                if (
-                    ev.type == pygame.MOUSEBUTTONDOWN
-                    and ev.button == 1
-                    and pause_btn_rect.collidepoint(ev.pos)
-                ):
-                    self.toggle_pause(current_time)
-                    return
+            if self._handle_pause_toggle(pygame_events, current_time):
+                return
 
             if self.ctx.paused:
                 for ev in pygame_events:
@@ -703,11 +748,7 @@ class GameLoop:
                             self.start_song(self._current_chart_path)
                             return
                         if ev.key in (pygame.K_q, pygame.K_RETURN, pygame.K_SPACE):
-                            self.stop_music_fn(0)
-                            self.ctx.paused = False
-                            self.ctx.paused_at = None
-                            self._pending_knock_at = None
-                            self.ctx.state = GameState.SONG_SELECT
+                            self._leave_pause_to(GameState.SONG_SELECT)
                             return
                 return
 
@@ -805,3 +846,4 @@ class GameLoop:
                 self.renderer.render(self.screen, self.ctx)
                 pygame.display.flip()
             clock.tick(self.fps)
+            self.metrics.count_frame()

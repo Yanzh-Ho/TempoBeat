@@ -6,7 +6,8 @@
 
 鍵盤 F 拍手、J 敲擊隨時都能用；按 S 開關麥克風。麥克風或模型有問題時，遊戲會顯示原因，
 仍然可以用鍵盤玩。成績會在背景送到 Pi 的中央排行榜，設定寫在 .env（見 deploy/laptop.env.example）；
-沒有設定或連不上時只存在本機。只想看畫面、跳過校正時，用 UI 預覽程式：python -m tempobeat.ui
+沒有設定或連不上時只存在本機。.env 有設定 TEMPOBEAT_METRICS_PORT 時，另外提供 FPS 和事件延遲給
+Pi 的監控。只想看畫面、跳過校正時，用 UI 預覽程式：python -m tempobeat.ui
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from tempobeat.audio_link import AudioLink
 from tempobeat.classifier.model import MODEL_PATH
 from tempobeat.game.leaderboard import LeaderboardStore
 from tempobeat.game.loop import GameContext, GameLoop, GameState, RendererProtocol
+from tempobeat.game.metrics import GameMetrics, MetricsServer, load_metrics_port
 from tempobeat.game.score_sync import ScoreSync, load_server_config
 from tempobeat.ui.renderer import TempoBeatRenderer
 from tempobeat.ui.theme import PANEL_BG, SCREEN_HEIGHT, SCREEN_WIDTH, WHITE, load_cjk_font
@@ -144,10 +146,27 @@ def start_score_sync(store: LeaderboardStore, env_path: Path = ROOT / ".env") ->
     return sync
 
 
+def start_metrics_server(metrics: GameMetrics, env_path: Path = ROOT / ".env") -> MetricsServer | None:
+    """提供監控指標給 Pi。沒有設定 port 或 port 不能用時回傳 None，遊戲照常執行。"""
+    try:
+        port = load_metrics_port(env_path)
+        if port is None:
+            return None
+        server = MetricsServer(metrics, port)
+    except (OSError, ValueError) as error:
+        print(f"監控看不到遊戲的 FPS 和事件延遲：{error}", file=sys.stderr)
+        return None
+    server.start()
+    print(f"監控指標：http://localhost:{server.port}/metrics", file=sys.stderr)
+    return server
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     audio = None if args.keyboard else AudioLink(args.model.resolve(), args.device)
     sync = None
+    metrics = GameMetrics()
+    metrics_server = None
     try:
         if audio:
             audio.start()  # 先啟動：載入模型要幾秒，正好和開視窗同時進行
@@ -158,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         pygame.display.set_caption("TempoBeat")
         store = LeaderboardStore()
         sync = start_score_sync(store)
+        metrics_server = start_metrics_server(metrics)
         game = TempoBeatGame(
             screen=screen,
             audio=audio,
@@ -167,11 +187,14 @@ def main(argv: list[str] | None = None) -> int:
             require_auth=True,
             leaderboard_store=store,
             on_score_recorded=sync.notify if sync else None,
+            metrics=metrics,
         )
         game.run()
     except KeyboardInterrupt:
         pass
     finally:
+        if metrics_server:
+            metrics_server.stop()
         if sync:
             sync.stop()
         if audio:
