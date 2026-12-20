@@ -1,11 +1,13 @@
 import copy
 import json
 import pickle
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
-from tempobeat.shared import ChartError, HitEvent, SoundLabel, load_chart, parse_chart
+from tempobeat.shared import ChartError, HitEvent, ScoreReport, SoundLabel, load_chart, parse_chart
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -27,6 +29,67 @@ def test_hit_event_rejects_plain_string_label():
 def test_hit_event_rejects_confidence_outside_unit_interval(conf):
     with pytest.raises(ValueError):
         HitEvent(t=1.0, label=SoundLabel.KNOCK, conf=conf)
+
+
+# --- ScoreReport ------------------------------------------------------------
+
+
+def _report(**changes) -> ScoreReport:
+    fields = {
+        "id": UUID("11111111-1111-4111-8111-111111111111"),
+        "username": "dio",
+        "song": "APT.",
+        "score": 12000,
+        "hit_rate": 0.95,
+        "stars": 3,
+        "max_combo": 40,
+        "played_at": datetime(2026, 12, 20, 20, 0, tzinfo=timezone(timedelta(hours=8))),
+    }
+    return ScoreReport(**(fields | changes))
+
+
+def test_score_report_payload_is_exactly_what_the_server_expects():
+    payload = _report().to_payload()
+    assert json.loads(json.dumps(payload)) == {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "username": "dio",
+        "song": "APT.",
+        "score": 12000,
+        "hit_rate": 0.95,
+        "stars": 3,
+        "max_combo": 40,
+        "played_at": "2026-12-20T20:00:00+08:00",
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"username": ""},
+        {"username": "a" * 17},
+        {"username": "中文"},
+        {"username": "dio\n"},
+        {"song": ""},
+        {"song": "a" * 65},
+        {"song": "a\nb"},
+        {"score": -1},
+        {"score": 10_000_001},
+        {"hit_rate": 1.01},
+        {"hit_rate": float("nan")},
+        {"stars": 4},
+        {"max_combo": -1},
+        {"played_at": datetime(2026, 12, 20, 20, 0)},  # no time zone
+    ],
+)
+def test_score_report_rejects_values_the_server_would_refuse(changes):
+    with pytest.raises(ValueError):
+        _report(**changes)
+
+
+@pytest.mark.parametrize("changes", [{"id": "not-a-uuid"}, {"score": 1.5}, {"stars": True}])
+def test_score_report_rejects_wrong_types(changes):
+    with pytest.raises(TypeError):
+        _report(**changes)
 
 
 # --- Chart --------------------------------------------------------------------

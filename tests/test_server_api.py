@@ -10,6 +10,7 @@ import importlib.util
 import json
 import sys
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,8 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx2")
 
 from fastapi.testclient import TestClient  # noqa: E402
+
+from tempobeat.shared import ScoreReport  # noqa: E402
 
 API_PATH = Path(__file__).resolve().parents[1] / "server" / "api.py"
 AUTH = {"Authorization": "Bearer secret"}
@@ -113,6 +116,20 @@ def test_invalid_score_is_rejected(client: TestClient, changes: dict) -> None:
     assert res.status_code == 422
     assert "hunter2" not in res.text
     assert client.get("/api/songs").json() == {"songs": []}
+
+
+@pytest.mark.parametrize(
+    "extremes",
+    [
+        {"username": "a", "song": "歌", "score": 0, "hit_rate": 0.0, "stars": 0, "max_combo": 0},
+        {"username": "Aa0_" * 4, "song": "歌" * 64, "score": 10**7, "hit_rate": 1.0, "stars": 3, "max_combo": 10**5},
+    ],
+)
+def test_server_accepts_everything_the_game_contract_allows(client: TestClient, extremes: dict) -> None:
+    """遊戲和伺服器各寫了一份限制。契約允許的極端值被拒絕時，代表兩邊不一致。"""
+    report = ScoreReport(id=uuid.uuid4(), played_at=datetime.now(timezone.utc), **extremes)
+    assert client.post("/api/scores", json=report.to_payload(), headers=AUTH).status_code == 201
+    assert set(report.to_payload()) == set(api.ScoreIn.model_fields)
 
 
 def test_nan_hit_rate_is_rejected(client: TestClient) -> None:
