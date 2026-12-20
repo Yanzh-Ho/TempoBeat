@@ -2,7 +2,7 @@
 
 > 狀態：2026-12-13 全組定案。改動任何「決定」前，先在組內討論，再更新本文件。
 > 2026-12-18 修訂（**提案中，待全組同意**）：拿掉「所有功能都在 Pi 上」的限制，加入跑在筆電上的周邊服務，並和 LSA 課程內容連結。見 §1、§3.6、§11。
-> 2026-12-20 修訂（**提案中，待全組同意**）：**筆電和 Pi 的角色對調**。在 Pi 3B 上實測後，硬體不足以支撐遊玩，所以遊戲改在筆電上執行，中央排行榜和監控改在 Pi 上執行。要跟著改的檔案和要重做的實驗見 §7。2026-12-20 以前的 `docs/results/` 是在舊架構下量的，保留原樣當紀錄。
+> 2026-12-20 修訂（**提案中，待全組同意**）：**筆電和 Pi 的角色對調**。在 Pi 3B 上實測後，硬體不足以支撐遊玩（以側錄影片佐證，不另外量數據），所以遊戲改在筆電上執行，中央排行榜和監控改在 Pi 上執行。要跟著改的檔案和要重做的實驗見 §7。2026-12-20 以前的 `docs/results/` 是在舊架構下量的，保留原樣當紀錄。
 > `tempobeat/shared/` 裡的介面契約，必須全組同意才能修改（見 [AGENTS.md](../AGENTS.md)）。
 
 ## 1. 專案概要
@@ -258,9 +258,9 @@ flowchart TD
 
 #### Pi 3B 的資源限制
 
-Pi 3B 只有 1GB RAM，要同時跑系統、Nginx、成績 API、Prometheus 和 Grafana，**記憶體夠不夠還沒實測**。
+Pi 3B 只有 1GB RAM，要同時跑系統、Nginx、成績 API、Prometheus 和 Grafana。2026-12-20 實測：關閉桌面、四個容器都在執行、沒有人使用時，**還剩約 450 MB 可用，不需要砍 Grafana**（[數據](results/2026-12-20_server-deploy-pi.md)）。
 
-- 全部容器跑起來之後，用 `free -h` 和 `docker stats` 量一次，存進 `docs/results/`。不夠時先砍 Grafana，改用 Prometheus 內建的圖表（§7）。
+- 改動容器或映像檔版本之後要重新量，存進 `docs/results/`。用 `free -m` 和 `ps -eo rss,args --sort=-rss`，不要用 `docker stats`：Pi 的核心關掉了 memory cgroup，它量不到記憶體。不夠時先砍 Grafana，改用 Prometheus 內建的圖表（§7）。
 - 映像檔都要有 `linux/arm64` 版。成績 API 的映像檔盡量小，在 Pi 上 build 會很慢。
 - Prometheus 要設定資料保留期限（例如 2 天），避免寫滿 SD 卡。
 - **Pi 不再執行遊戲**，桌面環境也不需要，可以關掉來省記憶體。
@@ -374,7 +374,7 @@ Pi 上有兩個和 Docker 有關的陷阱：
 | C | 成績同步改從筆電送到 Pi |
 | E | 依 [deploy/README.md](../deploy/README.md) 設定 Pi：移除舊的 `tempobeat.service`，安裝 Docker 和 `tempobeat-server.service`；寫 `server/`；在 Pi 上量記憶體（§3.6） |
 
-`deploy/` 已改成新架構，但 Pi 上裝的還是舊的。`server/` 和 `monitoring/` 寫好之後才能部署。
+Pi 已在 2026-12-20 換成新架構，`server/` 和 `monitoring/` 都已部署並通過驗收，見[部署結果](results/2026-12-20_server-deploy-pi.md)。遊戲端的成績同步還沒寫。
 
 - **遊戲核心永遠比周邊服務優先。** 助教試玩的體驗才是主要評分項目。
 - 進度落後時，依序砍掉：(1) 自訂 exporter，只留 node_exporter；(2) Grafana，改用 Prometheus 內建的圖表；(3) 排行榜網頁美化，只留純 HTML 表格。**防火牆和 SSH 部署不砍。**
@@ -415,12 +415,10 @@ Pi 上有兩個和 Docker 有關的陷阱：
 | INMU KING 的 BPM 是否固定、偏移量 | E | 如果中途變速，`chart.py` 要支援多段 BPM |
 | 哪一台筆電當遊戲主機、哪一台當備用 | 全組 | 選定後不要再換：延遲、麥克風音量都跟著筆電走 |
 | 現有模型在筆電上的準確率、要不要重錄 | B | 先用小份測試集驗證，見 §4.2 |
-| Pi 3B 的記憶體夠不夠跑全部容器 | A、E | 不夠就先砍 Grafana，改用 Prometheus 內建的圖表 |
-| 在 Pi 上實測遊戲的數據（FPS、CPU、延遲） | A | 補進 `docs/results/`，報告要說明為什麼對調 |
 | 分數公式 | C | — |
 | `ScoreReport` 的欄位 | C、E | PR 2 決定，最少欄位見 §3.6 |
 | `feat/db` 合進 main，以及本機 DB 加上 `synced` 欄位和成績 UUID | C | 在 `feat/db` 合進 main 之後做 |
-| 熱點用哪支手機、網段、`pi.local` 能不能用 | E | demo 前確認，見 §3.6 |
+| demo 的熱點用哪支手機 | E | 2026-12-20 測試用的熱點可以用 `pi.local`。換手機的話要重測，見 §3.6 |
 
 ## 11. 與課程的對應
 

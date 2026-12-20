@@ -11,11 +11,9 @@ Pi 用 Docker Compose 執行中央排行榜和監控（見 [DESIGN.md](../docs/D
 | `pi.env.example` | Pi 的 secret，複製成 `pi.env` 再填值 |
 | `laptop.env.example` | 遊戲筆電的設定，複製成 repo 根目錄的 `.env` 再填值 |
 
-> **`server/` 和 `monitoring/` 還沒有寫**，在那之前 `deploy.sh` 會直接停下來，不會動到 Pi。
-
 ## 第一次設定
 
-`tempobeat-pi` 是 `~/.ssh/config` 裡的主機名稱，登入的帳號要能免密碼 `sudo`。以下在 repo 根目錄執行，Windows 要用 WSL。
+`tempobeat-pi` 是 `~/.ssh/config` 裡的主機名稱，登入的帳號要能用 `sudo`。以下在 repo 根目錄執行，Windows 要用 WSL。
 
 1. 把設定檔傳到 Pi，然後登入：
 
@@ -34,10 +32,11 @@ Pi 用 Docker Compose 執行中央排行榜和監控（見 [DESIGN.md](../docs/D
    cd
    ```
 
-3. 安裝 Docker，建立使用者和資料夾。`tempobeat` 不要加入 `docker` 群組，那等於給它 root 權限：
+3. 安裝 Docker 和 node_exporter，建立使用者和資料夾。`tempobeat` 不要加入 `docker` 群組，那等於給它 root 權限：
 
    ```bash
    sudo apt install docker.io docker-cli docker-compose rsync curl
+   sudo apt install --no-install-recommends prometheus-node-exporter
    id tempobeat || sudo useradd --system --create-home --home-dir /var/lib/tempobeat tempobeat
    sudo install -d -o "$USER" /opt/tempobeat
    sudo install -d /etc/tempobeat
@@ -63,10 +62,25 @@ Pi 用 Docker Compose 執行中央排行榜和監控（見 [DESIGN.md](../docs/D
 
 ## 部署
 
-```bash
-cp deploy/pi.env.example deploy/pi.env    # 只有第一次，然後填值
-./deploy/deploy.sh
-```
+第一次部署前，先建立 `deploy/pi.env`：`cp deploy/pi.env.example deploy/pi.env`，然後填值。
+
+`deploy.sh` 在 Pi 上需要 `sudo`，但不會問密碼。不要為此設定免密碼 `sudo`：那樣拿到 SSH 私鑰的人就有 root 權限。改成部署期間才授權，需要兩個視窗：
+
+1. 視窗 1 登入 Pi，執行這行並輸入密碼，然後放著不要關。它每分鐘延長一次授權，避免部署太久而失效：
+
+   ```bash
+   sudo -v && while sleep 60; do sudo -n -v || break; done
+   ```
+
+2. 視窗 2 在 repo 根目錄部署。第一次要下載約 500 MB 的映像檔，用手機熱點會算流量：
+
+   ```bash
+   ./deploy/deploy.sh
+   ```
+
+3. 部署完成後，回到視窗 1 按 `Ctrl+C`，再執行 `sudo -k` 收回授權。
+
+出現 `sudo: a password is required` 時，通常是視窗 1 沒有開著。這個做法需要所有連線共用 `sudo` 授權，Raspberry Pi OS 預設就是這樣（`/etc/sudoers.d/010_global-tty`）；其他系統要自己設定 `Defaults timestamp_type=global`。
 
 最後出現「部署成功」才算完成。失敗時會列出容器狀態和最後幾行 log。腳本只從 Pi 自己檢查網頁，防火牆要另外從筆電或手機打開 `http://<Pi 的 IP>/` 確認。
 

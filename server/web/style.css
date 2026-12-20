@@ -1,0 +1,72 @@
+/* 配色和遊戲相同，見 tempobeat/ui/theme.py */
+:root {
+  --bg: #1c202a;
+  --panel: #2a303e;
+  --track: #161922;
+  --line: #3e465c;
+  --text: #f0f4fa;
+  --muted: #9ca6ba;
+  --clap: #3b6ce2;
+  --knock: #f7c844;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: 40rem;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  line-height: 1.5;
+}
+
+h1 { margin: 0; font-size: 2rem; line-height: 1.2; }
+header p { margin: 0; color: var(--muted); }
+
+/* 遊戲的兩條軌道：上軌拍手，下軌敲擊 */
+.lanes { margin: 1rem 0 1.5rem; display: grid; gap: 4px; }
+.lane {
+  display: flex;
+  align-items: center;
+  height: 1.5rem;
+  background: var(--track);
+  border-left: 4px solid var(--text);
+}
+.lane i { width: 0.875rem; height: 0.875rem; }
+.clap i { background: var(--clap); border-radius: 50%; margin-left: 14%; }
+.knock i { background: var(--knock); border-radius: 3px; margin-left: 21%; }
+
+nav { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+button:focus-visible { outline: 3px solid var(--knock); outline-offset: 2px; }
+
+ol { list-style: none; margin: 0; padding: 0; }
+li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr auto;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.rank, .score { font-variant-numeric: tabular-nums; font-weight: 700; }
+.rank { color: var(--muted); }
+li:first-child .rank, li:first-child .score { color: var(--knock); }
+.name { font-weight: 700; overflow-wrap: anywhere; }
+.detail { color: var(--muted); font-size: 0.875rem; }
+.score { font-size: 1.25rem; padding-left: 0.75rem; }
+
+#status { color: var(--muted); }
+#status:empty { display: none; }

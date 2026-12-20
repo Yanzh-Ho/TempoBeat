@@ -1,0 +1,9 @@
+# 單獨測試監控用，部署到 Pi 時不會讀這個檔案。用法見 README.md。
+services:
+  prometheus:
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    ports:
+      - "127.0.0.1:3000:3000"
