@@ -1,24 +1,24 @@
 # TempoBeat
 
-用**拍手**和**敲擊**來玩的節奏遊戲，在 Raspberry Pi 3B 上執行。
+用**拍手**和**敲擊**來玩的節奏遊戲，在筆電上執行，並用 Raspberry Pi 3B 當排行榜和監控的伺服器。
 
 ## 專案簡介
 - **怎麼玩**：音符分成拍手和敲擊兩種，沿著上下兩條軌道由右往左移動。玩家要在音符到達判定線時，用正確的動作打出聲音，時間和動作都對才算命中。
 - **怎麼運作**：USB 麥克風收音後，程式先找出打擊發生的時間，再用機器學習分類器判斷是拍手、敲擊，還是說話聲之類的雜音。
-- **設計原則**：遊戲核心都在 Pi 上執行，沒有網路也能玩。中央排行榜和監控是另外跑在筆電上的周邊服務（開發中）。
+- **設計原則**：遊戲核心都在筆電上執行，沒有網路也能玩。中央排行榜和監控是另外跑在 Raspberry Pi 上的周邊服務（開發中）。
 - **專案背景**：LSA（Linux 系統管理）課程的期末專題。
 
 ## 使用資源
 - **硬體設備**：
-  - Raspberry Pi 3B（1 GB RAM），使用 5V/2.5A 以上的電源
-  - Razer Seiren V3 Mini USB 麥克風
-  - HDMI 螢幕、鍵盤、3.5 mm 耳機或喇叭
+  - 筆電（Windows 11）：執行遊戲
+  - Razer Seiren V3 Mini USB 麥克風，接在筆電上
   - 敲擊板（塑膠盒）
-  - 筆電和手機熱點：用於周邊服務，只玩遊戲不需要
+  - Raspberry Pi 3B（1 GB RAM，使用 5V/2.5A 以上的電源）和手機熱點：用於周邊服務，只玩遊戲不需要
 - **開發與遠端環境**：
-  - Pi：64-bit Raspberry Pi OS、Python 3.12 以上
+  - 筆電：Python 3.13 以上
+  - Pi：64-bit Raspberry Pi OS、Docker
   - 版本控制：Git、GitHub
-  - 部署到 Pi：SSH（部署腳本開發中）
+  - 部署伺服器到 Pi：SSH（部署腳本開發中）
   - AI agent 輔助開發，規則見 [AGENTS.md](AGENTS.md)
 - **軟體與影像資源**：
   - Python 套件：版本鎖定在 [requirements.txt](requirements.txt)
@@ -57,9 +57,9 @@
 附近沒有音符時的空打，以及被判斷為雜音的聲音，都不會扣分。
 
 ## 系統架構、流程圖
-> 兩張圖畫的是完整設計。Pi 上的遊戲已經可以玩；筆電上的服務、成績同步、監控、防火牆和 systemd 自動啟動還在開發中。
+> 兩張圖畫的是完整設計。遊戲已經可以玩；Pi 上的排行榜服務、成績同步和監控還在開發中。
 
-- **系統架構**：Pi 上有音訊和遊戲兩個 process，筆電用 Docker Compose 執行排行榜和監控，兩台機器透過手機熱點連線。
+- **系統架構**：筆電上有音訊和遊戲兩個 process，Pi 用 Docker Compose 執行排行榜和監控，兩台機器透過手機熱點連線。
 
   ![TempoBeat 系統架構圖](docs/architecture.drawio.svg)
 
@@ -71,18 +71,17 @@
 
 ## 用法
 ### 安裝
-需要 Python 3.12 以上。以下是 Pi 上的指令：
+在 Windows 上需要 Python 3.13 以上（更舊的版本計時不夠精確，會影響判定）。以下是 PowerShell 的指令：
 
-```bash
-sudo apt install libportaudio2
+```powershell
 git clone https://github.com/Yanzh-Ho/TempoBeat.git
 cd TempoBeat
-python3 -m venv .venv
-source .venv/bin/activate
+python -m venv .venv
+.venv\Scripts\activate
 python -m pip install -r requirements.txt
 ```
 
-在 Windows 上不需要第一行，並把啟動虛擬環境的指令換成 `.venv\Scripts\activate`。
+在 Linux 上需要 Python 3.12 以上：先執行 `sudo apt install libportaudio2`，並把啟動虛擬環境的指令換成 `source .venv/bin/activate`。
 
 以下檔案不在 git 裡，要向組員索取：
 
@@ -93,13 +92,13 @@ python -m pip install -r requirements.txt
 
 ### 啟動遊戲
 
-```bash
-python -m tempobeat                      # 使用預設麥克風
-python -m tempobeat --device "Seiren"    # 指定麥克風
-python -m tempobeat --keyboard           # 不開麥克風，只用鍵盤
+```powershell
+python -m tempobeat --device "Seiren WASAPI"   # 使用 Seiren 麥克風
+python -m tempobeat                            # 使用系統預設的麥克風
+python -m tempobeat --keyboard                 # 不開麥克風，只用鍵盤
 ```
 
-在 Pi 上使用 Seiren 時，麥克風音量要設為 20%，和訓練資料一致。設定方式見 [docs/recording.md](docs/recording.md)。
+Windows 會把同一支麥克風列成好幾個裝置，所以名稱要加上 `WASAPI`，只寫 `Seiren` 會因為符合多個裝置而失敗。第一次使用前，先依 [docs/recording.md](docs/recording.md) 關閉音訊增強並設定麥克風音量。
 
 ### 操作方式
 

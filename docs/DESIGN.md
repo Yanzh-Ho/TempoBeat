@@ -2,15 +2,16 @@
 
 > 狀態：2026-12-13 全組定案。改動任何「決定」前，先在組內討論，再更新本文件。
 > 2026-12-18 修訂（**提案中，待全組同意**）：拿掉「所有功能都在 Pi 上」的限制，加入跑在筆電上的周邊服務，並和 LSA 課程內容連結。見 §1、§3.6、§11。
+> 2026-12-20 修訂（**提案中，待全組同意**）：**筆電和 Pi 的角色對調**。在 Pi 3B 上實測後，硬體不足以支撐遊玩，所以遊戲改在筆電上執行，中央排行榜和監控改在 Pi 上執行。要跟著改的檔案和要重做的實驗見 §7。2026-12-20 以前的 `docs/results/` 是在舊架構下量的，保留原樣當紀錄。
 > `tempobeat/shared/` 裡的介面契約，必須全組同意才能修改（見 [AGENTS.md](../AGENTS.md)）。
 
 ## 1. 專案概要
 
-在 Raspberry Pi 上執行的音樂節奏遊戲。玩家用**拍手**和**敲擊板**兩種聲音，在正確的時間打出正確類型的音符。麥克風收音後，先用 onset 偵測找出「打擊發生的時間」，再用一個小型分類器判斷「打擊的類型」。
+在筆電上執行的音樂節奏遊戲，搭配一台 Raspberry Pi 當伺服器。玩家用**拍手**和**敲擊板**兩種聲音，在正確的時間打出正確類型的音符。麥克風收音後，先用 onset 偵測找出「打擊發生的時間」，再用一個小型分類器判斷「打擊的類型」。
 
 - 開發時程：**2 週**，5 人，使用 AI agent 輔助開發。
-- 硬性限制：**遊戲核心在 Pi 上獨立執行，不依賴網路**。遊戲核心包括音訊、onset、分類、判定、畫面、帳號和本機排行榜。
-- 周邊服務：中央排行榜和監控跑在**筆電上的 Docker Compose**，和 Pi 透過手機熱點連線（§3.6）。周邊服務掛掉不影響遊玩。
+- 硬性限制：**遊戲核心在筆電上獨立執行，不依賴網路**。遊戲核心包括音訊、onset、分類、判定、畫面、帳號和本機排行榜。
+- 周邊服務：中央排行榜和監控跑在 **Raspberry Pi 3B 上的 Docker Compose**，和筆電透過手機熱點連線（§3.6）。周邊服務掛掉不影響遊玩。
 - 課程連結：本專案是 LSA（Linux 系統管理）課程的期末專題，各章節在專案裡的對應位置見 §11。
 - demo 的觀眾：助教和老師。**助教會親自試玩**。
 
@@ -42,11 +43,11 @@
 4. 歌曲時間超過 `note.time + 0.120` 還沒被打到的音符：**MISS**。
 5. combo：PERFECT 和 GOOD 加 1；MISS 和 WRONG 歸零。分數公式由 C 決定。
 
-判定窗口刻意比一般商業音遊寬：Pi 有時間抖動、分類器有誤差，而且試玩的助教是新手。
+判定窗口刻意比一般商業音遊寬：音訊擷取和播放都有時間抖動、分類器有誤差，而且試玩的助教是新手。
 
 ### 2.4 回饋
 
-- **每一次打擊都不播音效。** 玩家自己的拍手聲就是零延遲的打擊音。系統音效在 Pi 上估計會晚 100–180ms，反而讓玩家覺得沒對到拍；喇叭模式下還會被麥克風收進去，再觸發一次 onset。
+- **每一次打擊都不播音效。** 玩家自己的拍手聲就是零延遲的打擊音。系統音效一定比打擊晚（要等偵測、分類和音訊輸出），反而讓玩家覺得沒對到拍；喇叭模式下還會被麥克風收進去，再觸發一次 onset。
 - 每次打擊的視覺回饋：
   - 判定文字用 easing 彈出。
   - 判定線上的爆裂特效：預先算好的 sprite，用該類型的顏色。
@@ -59,8 +60,8 @@
 
 標題 → 登入或註冊 → 選歌（2 首，可進入排行榜）→ 延遲校正 → 遊玩 → 結算。
 
-- **帳號**存在 Pi 本機的 SQLite（`~/.tempobeat/tempobeat.db`）。密碼用 PBKDF2 加鹽雜湊，只在 Pi 上比對，不會傳到伺服器。
-- 帳號名稱：1–16 字元，限 `[A-Za-z0-9_]`。理由是 Pi 加 pygame 上的中文輸入法不可靠，伺服器端也比較好驗證。
+- **帳號**存在遊戲筆電本機的 SQLite（`~/.tempobeat/tempobeat.db`）。密碼用 PBKDF2 加鹽雜湊，只在筆電上比對，不會傳到伺服器（Pi）。
+- 帳號名稱：1–16 字元，限 `[A-Za-z0-9_]`。理由是 pygame 上的中文輸入法不可靠，伺服器端也比較好驗證。
 - 同一位玩家連玩多首歌時保持登入，回到標題才登出。
 
 - 延遲校正**每次開始遊戲前都要做**，不放進設定選單。流程約 15 秒：玩家跟著節拍器拍約 16 下，取 `(打擊時間 - 拍點時間)` 的**中位數**，當作 `audio_offset`，存到本機的設定檔（不 commit）。
@@ -120,18 +121,18 @@
 
 | 項目 | 規格 | 注意 |
 |---|---|---|
-| 主機 | Raspberry Pi 3B rev 1.2（1.2GHz 四核心、1GB RAM） | 重灌成 **64-bit Raspberry Pi OS**（aarch64 有現成的 wheel）；電源用 **5V/2.5A 以上**，用 `vcgencmd get_throttled` 檢查有沒有降頻 |
-| 麥克風 | Razer Seiren V3 Mini（USB） | **超心型指向**：打擊位置要在麥克風正前方；**頂部有 tap-to-mute**：不要碰麥克風頂部，注意 LED 狀態；**內建避震**：敲擊聲主要靠空氣傳播，onset 門檻要實測調整；規格標 96kHz，在 Pi 上用 `arecord --dump-hw-params` 確認支援哪些取樣率 |
-| 螢幕 | HDMI | 遊戲內部解析度用 1280×720 或 960×540 |
-| 音樂輸出 | 3.5mm 耳機（保底）＋一分二分接線給助教 | 喇叭模式見 §3.5 |
-| 伺服器 | 組員的筆電（x86-64，Linux 或 WSL2 加 Docker） | 跑周邊服務（§3.6）；demo 時帶到現場 |
+| 遊戲主機 | 組員的筆電（x86-64，以 Windows 11 為準） | 遊戲直接在 Windows 上執行，**不要放進 WSL2 或 VM**，多一層音訊轉送會增加延遲和抖動。接上電源，電源模式設成最佳效能 |
+| 伺服器 | Raspberry Pi 3B rev 1.2（1.2GHz 四核心、1GB RAM） | 跑周邊服務（§3.6）。**64-bit Raspberry Pi OS**（Docker 映像檔要有 arm64 版）；電源用 **5V/2.5A 以上**，用 `vcgencmd get_throttled` 檢查有沒有降頻 |
+| 麥克風 | Razer Seiren V3 Mini（USB） | 接在**遊戲筆電**上。**超心型指向**：打擊位置要在麥克風正前方；**頂部有 tap-to-mute**：不要碰麥克風頂部，注意 LED 狀態；**內建避震**：敲擊聲主要靠空氣傳播，onset 門檻要實測調整；在 Windows 上選 **WASAPI** 裝置、48000 Hz，並關掉音訊增強（設定見 [recording.md](recording.md)） |
+| 螢幕 | 筆電內建螢幕，或用 HDMI 外接 | 遊戲內部解析度 1280×720 |
+| 音樂輸出 | 3.5mm 耳機（保底）＋一分二分接線給助教 | **不要用藍牙耳機**，延遲太大。喇叭模式見 §3.5 |
 | 網路 | 手機熱點 | Pi 和筆電都連熱點；觀眾用手機連熱點看排行榜 |
-| 敲擊板 | 自備木板或砧板 | 用膠帶在桌上標記麥克風和敲擊板的位置，錄資料和 demo 時都放在一樣的地方 |
+| 敲擊板 | 自備木板或砧板 | 用膠帶在桌上標記麥克風、敲擊板和筆電的位置，錄資料和 demo 時都放在一樣的地方 |
 
 ### 3.2 Process 架構
 
 ```
-Seiren V3 Mini ──USB──▶ 音訊 process（A、B）
+Seiren V3 Mini ──USB──▶ 筆電：音訊 process（A、B）
                           sounddevice 擷取
                           → onset 偵測（能量法，tempobeat/audio/onset.py）
                           → 用 callback 的時間資訊和樣本位置回推 t
@@ -150,11 +151,12 @@ Seiren V3 Mini ──USB──▶ 音訊 process（A、B）
 
 ### 3.3 時間基準
 
-- 所有時間戳一律使用 `time.monotonic()`。它在 Linux 上是整個系統共用的時鐘，跨 process 也能直接比較。
+- 所有時間戳一律使用 `time.monotonic()`。它是整個系統共用的時鐘，跨 process 也能直接比較。
+- **Windows 上要用 Python 3.13 以上。** 3.12 以前的 `time.monotonic()` 在 Windows 上每 15.6 ms 才更新一次，對 ±60 ms 的判定窗口來說太粗；3.13 起改用高精度時鐘。檢查方式：`python -c "import time; print(time.get_clock_info('monotonic'))"`，`resolution` 要遠小於 0.001。
 - 遊戲端在呼叫 `pygame.mixer.music.play()` 的當下記錄 `song_start = time.monotonic()`。歌曲時間就是 `monotonic() - song_start`。
 - **不要使用 `pygame.mixer.music.get_pos()`**，它不準。
 - 輸出延遲、輸入延遲、玩家習慣性的搶拍或拖拍，全部由 **`audio_offset`** 這一個數字吸收。
-- 先不做畫面偏移（HDMI 顯示延遲），除非實測發現明顯對不上。
+- 先不做畫面偏移（螢幕顯示延遲），除非實測發現明顯對不上。
 
 ### 3.4 介面契約（`tempobeat/shared/`）
 
@@ -173,11 +175,11 @@ Seiren V3 Mini ──USB──▶ 音訊 process（A、B）
   - 要量的數據：(1) onset 每分鐘誤觸幾次；(2) 拍手、敲擊的峰值比音樂的峰值高多少 dB。
   - 判斷標準：差距約 10dB 以上，就繼續做（靠門檻加拒絕類處理）；差距不夠就收掉。
   - 要做的話：喇叭放在麥克風的側後方（超心型在約 120–130° 最不靈敏）、音量壓低、拒絕類加入「只有音樂、沒有打擊」的錄音。
-- 不做 echo cancellation，在 Pi 3B 上做穩定的即時版本不切實際。
+- 不做 echo cancellation，兩週內做不出穩定的即時版本。
 
-### 3.6 周邊服務（筆電）
+### 3.6 周邊服務（Raspberry Pi）
 
-原則：周邊服務是**加值**，不是遊戲的一部分。熱點斷線、筆電沒開、容器掛掉時，Pi 上照樣能玩，也能看本機排行榜。
+原則：周邊服務是**加值**，不是遊戲的一部分。熱點斷線、Pi 沒開、容器掛掉時，筆電上照樣能玩，也能看本機排行榜。
 
 #### 部署圖
 
@@ -185,28 +187,31 @@ Seiren V3 Mini ──USB──▶ 音訊 process（A、B）
 
 ```mermaid
 flowchart LR
-  subgraph PI["Raspberry Pi 3B：遊戲機"]
+  subgraph LAPTOP["筆電：遊戲機"]
     direction TB
     MIC["USB 麥克風"] --> AUD["音訊 process<br/>onset、features、分類器"]
     AUD -- "HitEvent<br/>multiprocessing.Queue" --> GAME["遊戲 process<br/>pygame-ce：判定、畫面"]
     GAME --> LDB[("本機 SQLite<br/>帳號、成績")]
     LDB --> SYNC["同步執行緒"]
-    EXP["node_exporter :9100<br/>自訂 exporter :9101"]
-    SVC["systemd：tempobeat.service<br/>專用使用者 tempobeat"]
-    FW1["nftables：只開 22、9100、9101"]
+    GAME -- "FPS、事件延遲" --> CEXP["自訂 exporter :9101<br/>選做"]
+    FW1["防火牆：只接受 Pi 連入 9101"]
   end
-  subgraph LAPTOP["筆電：Docker Compose"]
+  subgraph PI["Raspberry Pi 3B：伺服器"]
     direction TB
-    NGINX["Nginx :80<br/>反向代理、rate limit"] --> API["成績 API"]
-    API --> DB[("SQLite<br/>中央排行榜")]
-    NGINX --> GRAF["Grafana"]
-    GRAF --> PROM["Prometheus"]
-    FW2["nftables：只開 80"]
+    subgraph DOCKER["Docker Compose（開機啟動）"]
+      NGINX["Nginx :80<br/>反向代理、rate limit"] --> API["成績 API"]
+      API --> DB[("SQLite<br/>中央排行榜")]
+      NGINX --> GRAF["Grafana"]
+      GRAF --> PROM["Prometheus"]
+    end
+    NEXP["node_exporter :9100"]
+    FW2["nftables：只開 22、80"]
   end
   PHONE["觀眾手機的瀏覽器"]
   DEV["開發者"]
   SYNC -- "HTTP POST /api/scores :80<br/>Bearer token" --> NGINX
-  PROM -- "HTTP scrape :9100、:9101" --> EXP
+  PROM -- ":9100" --> NEXP
+  PROM -- "HTTP scrape :9101" --> CEXP
   PHONE -- "HTTP GET :80" --> NGINX
   DEV -- "SSH :22 金鑰登入<br/>rsync 部署、推送 .env" --> PI
 ```
@@ -223,15 +228,15 @@ flowchart TD
   D --> E["HitEvent(t, label, conf)"]
   E --> F["判定<br/>PERFECT / GOOD / WRONG / MISS"]
   F --> G["結算<br/>分數、命中率、星數、combo"]
-  G --> H[("Pi 本機 SQLite<br/>synced = 0")]
+  G --> H[("筆電本機 SQLite<br/>synced = 0")]
   H --> I{"連得到伺服器？"}
   I -- "是" --> J["POST /api/scores<br/>ScoreReport"]
-  J --> K[("中央 SQLite")]
+  J --> K[("Pi 的中央 SQLite")]
   K --> L["排行榜網頁"]
   J -- "成功" --> M["本機標記 synced = 1"]
   I -- "否" --> N["留在本機，稍後重試"]
   subgraph METRICS["監控"]
-    P["Pi 的指標<br/>CPU、溫度、降頻、FPS、事件延遲"] --> Q["Prometheus"] --> R["Grafana 儀表板"]
+    P["Pi 的指標：CPU、記憶體、溫度<br/>遊戲的指標：FPS、事件延遲"] --> Q["Prometheus"] --> R["Grafana 儀表板"]
   end
 ```
 
@@ -239,43 +244,60 @@ flowchart TD
 
 | 服務 | 位置 | 負責 | 說明 |
 |---|---|---|---|
-| 成績 API | 筆電，容器 | E | `POST /api/scores` 收成績；`GET /api/leaderboard?song=...` 給網頁用 |
-| 排行榜網頁 | 筆電，Nginx 提供靜態檔 | E | 手機瀏覽器打開 `http://<筆電 IP>/` |
-| Nginx | 筆電，容器，`:80` | E | 反向代理：`/api/` 轉到成績 API，`/grafana/` 轉到 Grafana；POST 有 rate limit |
-| Prometheus、Grafana | 筆電，容器 | A | 每 5 秒抓一次 Pi 的指標 |
-| node_exporter | Pi，`:9100` | A | CPU、記憶體、溫度 |
-| 自訂 exporter | Pi，`:9101` | A（指標由 C 提供） | 遊戲 FPS、`HitEvent` 從 onset 到判定的延遲、`vcgencmd get_throttled`。選做，見 §7 的砍除順序 |
-| systemd unit | Pi | E（A 協助） | `tempobeat.service`：開機自動啟動，以專用使用者 `tempobeat` 執行，掛掉時自動重啟 |
-| 部署腳本 | 筆電 → Pi | E | `deploy/`：用 SSH 金鑰登入，rsync 程式碼、推送 `.env`，再 `systemctl restart` |
-| 防火牆 | 兩台都有 | A | `deploy/firewall/`，見下方 |
+| 成績 API | Pi，容器 | E | `POST /api/scores` 收成績；`GET /api/leaderboard?song=...` 給網頁用 |
+| 排行榜網頁 | Pi，Nginx 提供靜態檔 | E | 手機瀏覽器打開 `http://<Pi 的 IP>/` |
+| Nginx | Pi，容器，`:80` | E | 反向代理：`/api/` 轉到成績 API，`/grafana/` 轉到 Grafana；POST 有 rate limit |
+| Prometheus、Grafana | Pi，容器 | A | 每 5 秒抓一次指標 |
+| node_exporter | Pi，`:9100`，直接裝在系統上 | A | Pi 的 CPU、記憶體、溫度。只給同一台的 Prometheus 抓，不對熱點開放 |
+| 自訂 exporter | 筆電，`:9101` | A（指標由 C 提供） | 遊戲 FPS、`HitEvent` 從 onset 到判定的延遲。選做，見 §7 的砍除順序 |
+| systemd unit | Pi | E（A 協助） | `tempobeat-server.service`：開機時執行 `docker compose up`；單一容器掛掉時，由 Compose 的 `restart` 設定重啟 |
+| 部署腳本 | 開發者的電腦 → Pi | E | `deploy/`：用 SSH 金鑰登入，rsync `server/` 和 `monitoring/`、推送 `.env`，再 `systemctl restart` |
+| 防火牆 | 兩台都有 | A | Pi 用 nftables（`deploy/firewall/`），筆電用 Windows 防火牆，見下方 |
+
+遊戲不由部署腳本安裝：在筆電上 `git pull` 後用 `python -m tempobeat` 啟動。
+
+#### Pi 3B 的資源限制
+
+Pi 3B 只有 1GB RAM，要同時跑系統、Nginx、成績 API、Prometheus 和 Grafana，**記憶體夠不夠還沒實測**。
+
+- 全部容器跑起來之後，用 `free -h` 和 `docker stats` 量一次，存進 `docs/results/`。不夠時先砍 Grafana，改用 Prometheus 內建的圖表（§7）。
+- 映像檔都要有 `linux/arm64` 版。成績 API 的映像檔盡量小，在 Pi 上 build 會很慢。
+- Prometheus 要設定資料保留期限（例如 2 天），避免寫滿 SD 卡。
+- **Pi 不再執行遊戲**，桌面環境也不需要，可以關掉來省記憶體。
 
 #### 成績同步：本機優先
 
-- 結算時，遊戲先把成績寫進 Pi 本機的 SQLite（`tempobeat/game/leaderboard.py` 的 `LeaderboardStore`），本機排行榜立刻看得到。
+- 結算時，遊戲先把成績寫進筆電本機的 SQLite（`tempobeat/game/leaderboard.py` 的 `LeaderboardStore`），本機排行榜立刻看得到。
 - 背景執行緒把 `synced = 0` 的成績 POST 到伺服器：成功就標記為已同步；失敗就留著，每 30 秒或下次結算時再試。**同步不能卡住遊戲主迴圈。**
-- 每筆成績帶一個 Pi 端產生的 `id`（UUID），伺服器靠它去除重複，所以重送不會變成兩筆。
+- 每筆成績帶一個遊戲端產生的 `id`（UUID），伺服器靠它去除重複，所以重送不會變成兩筆。
 - 送出的資料格式是新契約 `ScoreReport`，放在 `tempobeat/shared/`，欄位由 C 和 E 在 PR 2 決定。至少包含：`id`、帳號名稱、歌曲、分數、命中率、星數、最大 combo、時間。**不包含密碼或密碼雜湊。**
 - 伺服器端要再驗證一次帳號名稱（`^[A-Za-z0-9_]{1,16}$`）和各數值的範圍，避免奇怪的資料出現在網頁上（例如 XSS）。
 
 #### 寫入保護
 
 - `POST /api/scores` 必須帶 `Authorization: Bearer <token>`。GET（看排行榜）不需要。
-- token 由 E 產生，存在兩台機器的 `.env`。Pi 上的 `.env` 擁有者是 `tempobeat`，權限 `600`。token 透過 SSH 部署腳本推送，不進 git，也不寫在程式碼裡。
+- token 由 E 產生，存在兩台機器的 `.env`，不進 git，也不寫在程式碼裡。Pi 上的 `.env` 由 SSH 部署腳本推送，擁有者是 `root`（由 systemd 啟動的 `docker compose` 讀取），權限 `600`；筆電上的 `.env` 由 E 直接交給負責 demo 筆電的組員。
 - Nginx 對 POST 做 rate limit。
 - 已知限制：熱點上跑的是明文 HTTP，同一個網段的人理論上可以側錄到 token。demo 用的是自己的熱點，我們接受這個風險，不做 HTTPS，報告裡會如實寫出來。
 
 #### 防火牆
 
-兩台都用原生的 nftables，規則寫在自己的 table（`inet tempobeat`），不使用 `flush ruleset`，以免清掉 Tailscale 或 Docker 的規則。
+Pi 用原生的 nftables，規則寫在自己的 table（`inet tempobeat`），不使用 `flush ruleset`，以免清掉 Tailscale 或 Docker 的規則。筆電用 Windows 內建的防火牆。
 
 | 主機 | 允許進入 | 備註 |
 |---|---|---|
-| Pi | `22/tcp`、`9100/tcp`、`9101/tcp`，只接受從 `wlan0` 進來的私有 IP | 其他預設拒絕，ping 和 mDNS（`pi.local`）除外。規則不寫死網段，換熱點不用改。開發期間另外允許從 Tailscale 連 `22/tcp`，demo 前移除。規則檔：`deploy/firewall/pi.nft` |
-| 筆電 | `80/tcp`，只接受熱點網段 | 其他預設拒絕。**Docker 發布的 port 走 `forward`，`input` 的規則擋不到**，要另外處理，例如只把 port 綁在熱點網卡的 IP 上，或在自己的 table 加一個 `forward` chain |
+| Pi | `22/tcp`、`80/tcp`，只接受從 `wlan0` 進來的私有 IP | 其他預設拒絕，ping 和 mDNS（`pi.local`）除外。規則不寫死網段，換熱點不用改。開發期間另外允許從 Tailscale 連 `22/tcp`，demo 前移除。規則檔：`deploy/firewall/pi.nft` |
+| 筆電 | `9101/tcp`，只接受 Pi 的 IP | 有做自訂 exporter 才需要開；沒做就不用開任何 port。Windows 第一次執行時跳出的「允許存取」視窗不要直接按允許，那會對整個網段開放 |
+
+Pi 上有兩個和 Docker 有關的陷阱：
+
+- **Docker 發布的 port 走 `forward`，`input` 的規則擋不到。** 所以只有 Nginx 可以發布 port（`80`），成績 API、Prometheus、Grafana 都不寫 `ports`，只在 Compose 的內部網路互連。要限制 `80` 的來源，就在自己的 table 加一個 `forward` chain。
+- **容器連到 Pi 本身要經過 `input`。** Prometheus 在容器裡抓 node_exporter 時，來源介面是 Docker 的 bridge，會被預設拒絕的規則擋下，要另外放行從 bridge 進來的 `9100/tcp`。
 
 #### 熱點和 IP
 
-- 手機熱點用 DHCP 分配 IP，每次 demo 的 IP 可能不一樣。Pi 從 `.env` 的 `TEMPOBEAT_SERVER_URL` 讀取伺服器位址，Prometheus 的抓取目標也寫在設定檔裡。demo 前用 `ip addr` 查一次並更新。
+- 手機熱點用 DHCP 分配 IP，每次 demo 的 IP 可能不一樣。筆電從 `TEMPOBEAT_SERVER_URL` 讀取 Pi 的位址；有做自訂 exporter 時，Prometheus 的設定檔也要寫筆電的 IP。demo 前在 Pi 上用 `ip addr`、在筆電上用 `ipconfig` 各查一次並更新。
+- 筆電可以先試 `http://pi.local`（mDNS），能用就不必每次改 IP。有的手機熱點會擋 mDNS，要在 demo 用的熱點上測過。
 - 區網 DNS（dnsmasq）是選做項目，見 §5。
 
 ## 4. 分類器與資料
@@ -284,15 +306,16 @@ flowchart TD
 
 - 第一版：onset 後約 50–100ms 的 **MFCC 統計特徵**（平均值、標準差）加上頻譜質心，配 **Random Forest 或 SVM**（scikit-learn）。
 - 評估方式：**留一人驗證**，拿某位組員的資料當測試集、其他人的資料訓練。目標準確率 ≥ 95%。
-- 升級成小型 CNN 的條件：留一人驗證低於 95%，**而且** CNN 通過 Pi 上的延遲測試。兩個都滿足才換。
-- 特徵擷取只寫在 **`tempobeat/classifier/features.py`** 一份，訓練（筆電）和推論（Pi）共用。只用 numpy 實作，Pi 上執行的程式不能用 librosa。
-- **scikit-learn 版本在筆電和 Pi 上必須完全相同**，否則用 joblib 存的模型可能載入失敗，或者默默算出不同的結果。
+- 升級成小型 CNN 的條件：留一人驗證低於 95%，**而且** CNN 通過遊戲筆電上的延遲測試。兩個都滿足才換。
+- 特徵擷取只寫在 **`tempobeat/classifier/features.py`** 一份，訓練和推論（遊戲）共用。只用 numpy 實作，遊戲執行時不能用 librosa。
+- **scikit-learn 版本在訓練用的電腦和遊戲筆電上必須完全相同**，否則用 joblib 存的模型可能載入失敗，或者默默算出不同的結果。
 
 ### 4.2 資料收集
 
-- **用 Pi 加 Seiren 錄音**，擺放位置和 demo 時一樣（照膠帶標記），使用自備的敲擊板。
+- **用遊戲筆電加 Seiren 錄音**，擺放位置和 demo 時一樣（照膠帶標記），使用自備的敲擊板。流程見 [recording.md](recording.md)。
+- **現有的訓練資料是用 Pi 加 Seiren 錄的**（2026-12-18，大多是 ALSA 音量 20%）。麥克風相同，但作業系統的音量和音效處理不同，**目前的模型在筆電上準不準還沒驗證**。先在筆電上錄一小份測試集，用現有的模型測：準確率夠就沿用，不夠才用筆電重錄。
 - **分段錄音標記**：每段錄 1 分鐘，整段只做一種動作。之後用**跟遊戲裡同一個 onset 偵測器**離線切出片段，片段沿用整段的標籤，不需要人工逐一標記。
-- 檔名包含錄音者代號，方便做留一人驗證，例如 `data/raw/{person}_{label}_{session}.wav`。
+- 檔名包含錄音者代號，方便做留一人驗證，例如 `data/raw/{person}_{label}_{session}.wav`。筆電錄的放 `data/raw_laptop/`，不和 Pi 錄的混在一起。
 - 資料量：
   - 每位組員拍手 150 下、敲擊 150 下，力道要有輕有重。
   - 拒絕類：說話、笑聲、咳嗽、滑鼠鍵盤聲、碰到桌子的聲音，以及喇叭播放兩首歌但沒有打擊的錄音。
@@ -303,9 +326,9 @@ flowchart TD
 
 | 必須完成 | 加分項（第 2 週有空才做） | 不做 |
 |---|---|---|
-| 2 首歌和譜面、選歌畫面、2 類加拒絕類分類器、判定、combo 和分數、視覺回饋、偵測指示器、結算畫面、延遲校正、鍵盤備援、**做得漂亮的介面**、耳機模式、帳號和本機排行榜、**周邊服務**（§3.6）：中央排行榜加同步、SSH 部署加 systemd、防火牆、監控（node_exporter 加 Prometheus） | 喇叭模式（依第 3 天的實驗結果）、更華麗的特效、自訂 exporter、Grafana 儀表板、排行榜網頁美化、NFS、區網 DNS | 設定頁、多人模式、譜面編輯器、自動產生譜面、echo cancellation、把遊戲核心的運算搬到筆電、LDAP、Mail、HTTPS |
+| 2 首歌和譜面、選歌畫面、2 類加拒絕類分類器、判定、combo 和分數、視覺回饋、偵測指示器、結算畫面、延遲校正、鍵盤備援、**做得漂亮的介面**、耳機模式、帳號和本機排行榜、**周邊服務**（§3.6）：中央排行榜加同步、SSH 部署加 systemd、防火牆、監控（node_exporter 加 Prometheus） | 喇叭模式（依第 3 天的實驗結果）、更華麗的特效、自訂 exporter、Grafana 儀表板、排行榜網頁美化、NFS、區網 DNS | 設定頁、多人模式、譜面編輯器、自動產生譜面、echo cancellation、在 Pi 上執行遊戲、LDAP、Mail、HTTPS |
 
-**介面要做漂亮，但要符合 Pi 3B 的效能**：特效（光暈、判定文字）全部預先算好，存成 PNG 或 sprite sheet；執行時只貼圖，不即時算模糊或漸層。效果靠統一的配色、好的字型和 easing 動畫來營造。
+**介面要做漂亮，但不能影響幀率**（demo 的筆電不一定有獨立顯示卡，同時還要跑音訊 process）：特效（光暈、判定文字）全部預先算好，存成 PNG 或 sprite sheet；執行時只貼圖，不即時算模糊或漸層。效果靠統一的配色、好的字型和 easing 動畫來營造。
 
 ## 6. 分工
 
@@ -313,13 +336,15 @@ flowchart TD
 
 | 角色 | 資料夾 | 負責範圍 |
 |---|---|---|
-| A. 音訊與系統 | `tempobeat/audio/`、`deploy/firewall/`、`monitoring/` | Pi 重灌、ALSA 和 Seiren 設定、鎖定 Python 和套件版本、音訊 process、onset 偵測、時間戳回推、第 1–3 天的硬體實驗；防火牆、node_exporter、自訂 exporter、Prometheus 和 Grafana；協助建立 Pi 上的專用使用者和 systemd unit |
-| B. 機器學習 | `tempobeat/classifier/`、`tools/record.py`、`tools/segment.py`、`tools/train.py` | 錄音流程、切片段、`features.py`、訓練、留一人驗證、Pi 上的推論 |
+| A. 音訊與系統 | `tempobeat/audio/`、`deploy/firewall/`、`monitoring/` | 筆電上的 Seiren 和音訊設定（WASAPI）、Pi 的系統安裝、鎖定 Python 和套件版本、音訊 process、onset 偵測、時間戳回推、第 1–3 天的硬體實驗；防火牆、node_exporter、自訂 exporter、Prometheus 和 Grafana；協助建立 Pi 上的專用使用者和 systemd unit |
+| B. 機器學習 | `tempobeat/classifier/`、`tools/record.py`、`tools/segment.py`、`tools/train.py` | 錄音流程、切片段、`features.py`、訓練、留一人驗證、遊戲筆電上的推論 |
 | C. 遊戲邏輯 | `tempobeat/game/` | 主迴圈、譜面時間軸、判定（**要寫單元測試**）、計分、校正邏輯、鍵盤模擬輸入、帳號和本機排行榜、成績同步（背景執行緒、離線暫存後補送）、輸出 FPS 和延遲指標 |
 | D. 介面與美術 | `tempobeat/ui/`、`assets/` | 美術方向、sprite、各畫面、偵測指示器、動畫 |
-| E. 整合與內容 | `charts/`、`tools/gen_chart.py`、`server/`、`deploy/` | 歌曲剪輯、生日快樂歌 MIDI、BPM 和偏移量量測、譜面、每天部署到 Pi、效能分析、demo 腳本、報告；Docker Compose（Nginx、成績 API、中央 SQLite）、排行榜網頁、SSH 部署腳本、systemd unit、架構圖（全組審） |
+| E. 整合與內容 | `charts/`、`tools/gen_chart.py`、`server/`、`deploy/` | 歌曲剪輯、生日快樂歌 MIDI、BPM 和偏移量量測、譜面、每天在遊戲筆電上測 main、每天部署伺服器到 Pi、效能分析、demo 腳本、報告；Docker Compose（Nginx、成績 API、中央 SQLite）、排行榜網頁、SSH 部署腳本、systemd unit、架構圖（全組審） |
 
 ## 7. 時程
+
+第 1–7 天的內容是角色對調前的安排，保留當紀錄。
 
 | 天 | 內容 |
 |---|---|
@@ -328,7 +353,7 @@ flowchart TD
 | 2–4 | 全員錄資料 |
 | 4–6 | 分類器 v1 和留一人驗證 |
 | 1–7 | 遊戲邏輯和介面，用鍵盤輸入開發 |
-| 8–10 | 在 Pi 上整合真實音訊、校正、調參數 |
+| 8–10 | 在遊戲筆電上整合真實音訊、校正、調參數 |
 | 11–12 | 打磨；喇叭模式如果決定要做，在這段完成；第 12 天錄**備份影片** |
 | 13–14 | **程式碼凍結**，只修 bug；排練 demo、準備繳交物 |
 
@@ -337,8 +362,19 @@ flowchart TD
 | 天 | 內容 |
 |---|---|
 | 6–7 | 全組同意 `ScoreReport` 契約（PR 2）；E 做出 Docker Compose 骨架（Nginx 加一個只回 200 的 API）和 SSH 部署腳本；A 在 Pi 上建立專用使用者和 systemd unit 的雛形 |
-| 8–10 | 和「在 Pi 上整合」同時進行：Pi 連熱點跑端到端，玩完一首歌，排行榜網頁上出現成績；C 完成同步和離線補送；A 設好防火牆和 node_exporter |
+| 8–10 | 和「在遊戲筆電上整合」同時進行：筆電和 Pi 連上熱點跑端到端，玩完一首歌，Pi 的排行榜網頁上出現成績；C 完成同步和離線補送；A 設好防火牆和 node_exporter |
 | 11–12 | Grafana 儀表板、排行榜網頁美化、**draw.io 架構圖定稿**；第 12 天錄備份影片時，把排行榜和監控也錄進去 |
+
+**角色對調（2026-12-20 加入，demo 日期和凍結日都不變），在第 8–10 天完成：**
+
+| 負責 | 內容 |
+|---|---|
+| A | 在筆電上重做硬體實驗：Seiren 的 WASAPI 設定、`pygame.mixer` 啟動抖動、端到端延遲。改 `deploy/firewall/pi.nft`：開 `80`、關掉對熱點開放的 `9100` 和 `9101`、處理 §3.6 的兩個 Docker 陷阱，然後重做[防火牆驗收](results/2026-12-20_firewall-pi.md) |
+| B | 在筆電上錄一小份測試集，驗證現有的模型，決定要不要重錄（§4.2） |
+| C | 成績同步改從筆電送到 Pi |
+| E | 在 Pi 上停用並移除舊的 `tempobeat.service`，安裝 Docker，寫 `tempobeat-server.service`；`deploy/deploy.sh` 改成部署 `server/` 和 `monitoring/`；更新 `deploy/pi.env.example`（`TEMPOBEAT_SERVER_URL` 移到筆電的 `.env`）；在 Pi 上量記憶體（§3.6） |
+
+**`deploy/` 裡現有的檔案還是舊架構**（把遊戲部署到 Pi），改好之前不要拿來部署。
 
 - **遊戲核心永遠比周邊服務優先。** 助教試玩的體驗才是主要評分項目。
 - 進度落後時，依序砍掉：(1) 自訂 exporter，只留 node_exporter；(2) Grafana，改用 Prometheus 內建的圖表；(3) 排行榜網頁美化，只留純 HTML 表格。**防火牆和 SSH 部署不砍。**
@@ -348,25 +384,27 @@ flowchart TD
 ## 8. 開發流程
 
 - 每人在自己的 feature 分支上開發，用小 PR 合回 main。
-- **main 必須隨時能在 Pi 上執行。** E 每天用 `deploy/` 的腳本把 main 部署到 Pi 測一次，壞了當天修好。
+- **main 必須隨時能在遊戲筆電上執行。** E 每天在遊戲筆電上測一次 main，並用 `deploy/` 的腳本把伺服器部署到 Pi，壞了當天修好。
 - 第 13 天起只接受修 bug 的 PR。
 - agent 規則寫在 [AGENTS.md](../AGENTS.md)。`CLAUDE.md` 只有一行 `@AGENTS.md`，所以兩份規則永遠一致。
 - 執行測試：`python -m pytest`
 
 ## 9. Demo 準備
 
-- **開機直接進遊戲**（systemd 的 `tempobeat.service`，見 §3.6）。
-- 系統調好之後，**備份 SD 卡映像檔**，再燒一張備用卡帶到現場。
-- 帶足瓦數的電源、耳機和一分二分接線、敲擊板、膠帶，以及伺服器筆電、筆電電源、開熱點的手機。
+- 遊戲筆電：桌面放一個啟動捷徑。關掉睡眠、螢幕保護、通知和自動更新。
+- **準備一台備用筆電**，裝好同一版的遊戲、音檔和模型，並實際玩過一次。
+- Pi：接上電源就自動啟動所有服務（§3.6）。系統調好之後，**備份 SD 卡映像檔**，再燒一張備用卡帶到現場。
+- 要帶的東西：遊戲筆電和電源、備用筆電、Pi 和足瓦數的電源、麥克風、耳機和一分二分接線、敲擊板、膠帶、開熱點的手機。
 - demo 前檢查清單：
   - 麥克風 LED 不是靜音狀態。
-  - 麥克風和敲擊板對準膠帶標記。
-  - 音量照預設值。
-  - Pi 和筆電都連上熱點；用 `ip addr` 確認 IP，必要時更新 `TEMPOBEAT_SERVER_URL` 和 Prometheus 的抓取目標。
-  - 筆電上 `docker compose ps` 全部是 running；手機打得開排行榜網頁；Grafana 有收到 Pi 的資料。
+  - 麥克風、敲擊板和筆電對準膠帶標記。
+  - 麥克風音量和錄訓練資料時相同，音訊增強是關閉的；播放音量照預設值。
+  - Pi 和筆電都連上熱點；確認兩台的 IP，必要時更新 `TEMPOBEAT_SERVER_URL` 和 Prometheus 的抓取目標。
+  - Pi 的時間正確（`timedatectl`）。Pi 3B 沒有電池供電的時鐘，開機後要連上網路才會校時；時間不對，Grafana 會看不到資料。
+  - Pi 上 `docker compose ps` 全部是 running；手機打得開排行榜網頁；Grafana 有資料。
   - 先由一位組員完整玩一遍，確認正常，並且確認成績有同步到中央排行榜。
 - 助教上場流程：10 秒說明玩法 → 登入或註冊 → 15 秒校正 → 開始遊玩。可以準備一個 demo 用的帳號，讓助教不想註冊時直接用。
-- 備援：麥克風出問題時改用鍵盤（誤判太多時按 S 關掉麥克風）；熱點或筆電出問題時，遊戲照玩，只看 Pi 上的本機排行榜；Pi 整台出問題時播放備份影片。
+- 備援：麥克風出問題時改用鍵盤（誤判太多時按 S 關掉麥克風）；熱點或 Pi 出問題時，遊戲照玩，只看筆電上的本機排行榜；遊戲筆電出問題時換備用筆電，要重新做延遲校正；都不行就播放備份影片。
 
 ## 10. 待定事項
 
@@ -375,11 +413,14 @@ flowchart TD
 | 角色指派 | 全組 | 等組員專長確定 |
 | 繳交物 | 全組 | 先假設是現場 demo 加報告或簡報 |
 | INMU KING 的 BPM 是否固定、偏移量 | E | 如果中途變速，`chart.py` 要支援多段 BPM |
-| Seiren 在 Pi 上的取樣率 | A | 優先選 48k 或 44.1k |
+| 哪一台筆電當遊戲主機、哪一台當備用 | 全組 | 選定後不要再換：延遲、麥克風音量都跟著筆電走 |
+| 現有模型在筆電上的準確率、要不要重錄 | B | 先用小份測試集驗證，見 §4.2 |
+| Pi 3B 的記憶體夠不夠跑全部容器 | A、E | 不夠就先砍 Grafana，改用 Prometheus 內建的圖表 |
+| 在 Pi 上實測遊戲的數據（FPS、CPU、延遲） | A | 補進 `docs/results/`，報告要說明為什麼對調 |
 | 分數公式 | C | — |
 | `ScoreReport` 的欄位 | C、E | PR 2 決定，最少欄位見 §3.6 |
 | `feat/db` 合進 main，以及本機 DB 加上 `synced` 欄位和成績 UUID | C | 在 `feat/db` 合進 main 之後做 |
-| 熱點用哪支手機、網段 | E | demo 前用 `ip addr` 確認 |
+| 熱點用哪支手機、網段、`pi.local` 能不能用 | E | demo 前確認，見 §3.6 |
 
 ## 11. 與課程的對應
 
@@ -387,16 +428,16 @@ flowchart TD
 
 | 課程章節 | 在本專案的哪裡 | 負責 |
 |---|---|---|
-| Linux 安裝、基礎指令 | Pi 重灌 64-bit Raspberry Pi OS；部署和排錯用 `journalctl`、`systemctl`、`ss`、`ip` | A、E |
-| FHS | Pi 上的檔案擺放：程式放 `/opt/tempobeat/`，設定和 `.env` 放 `/etc/tempobeat/`，systemd unit 放 `/etc/systemd/system/`，專用使用者的家目錄設成 `/var/lib/tempobeat/`（帳號資料庫 `~/.tempobeat/` 就會落在這裡） | E |
-| 使用者與權限 | 專用使用者 `tempobeat`：沒有 sudo，只給 `audio`、`video`、`render`（畫面輸出）、`input`（讀鍵盤）群組，由 systemd unit 的 `SupplementaryGroups` 設定；`.env` 權限 `600`；最小權限原則 | A、E |
+| Linux 安裝、基礎指令 | Pi 安裝 64-bit Raspberry Pi OS 當伺服器；部署和排錯用 `journalctl`、`systemctl`、`ss`、`ip` | A、E |
+| FHS | Pi 上的檔案擺放：`docker-compose.yml` 和伺服器程式放 `/opt/tempobeat/`，設定和 `.env` 放 `/etc/tempobeat/`，systemd unit 放 `/etc/systemd/system/`，中央排行榜的資料庫放 `/var/lib/tempobeat/` | E |
+| 使用者與權限 | Pi 上的專用使用者 `tempobeat`：沒有 sudo，也**不加入 `docker` 群組**（加入就等於有 root 權限）。成績 API 的容器以這個使用者的 UID 執行，只能寫 `/var/lib/tempobeat/`；`.env` 權限 `600`；最小權限原則 | A、E |
 | SSH、遠端連線與傳輸 | 金鑰登入、關掉密碼登入；用 rsync 部署，透過 SSH 推送 `.env` | E |
 | TCP/IP | 熱點網段和 DHCP；部署圖上每條連線都標出 port 和協定 | E |
-| Firewall | 兩台都用 nftables，預設拒絕進入、只開必要的 port；處理 Docker 發布的 port 不經過 `input` 的問題 | A |
+| Firewall | Pi 用 nftables，預設拒絕進入、只開必要的 port；處理 Docker 發布的 port 不經過 `input` 的問題；筆電只對 Pi 開放 `9101` | A |
 | Web server | Nginx：靜態排行榜網頁、反向代理到 API 和 Grafana、rate limit | E |
-| Docker、Docker Compose | 筆電上所有的周邊服務 | E、A |
-| Monitoring | node_exporter、自訂 exporter、Prometheus、Grafana；觀察 Pi 3B 的 CPU、溫度、降頻、FPS | A |
-| 資訊安全 | 密碼用 PBKDF2 加鹽雜湊、只存在 Pi 上；寫入要帶 token；伺服器端驗證輸入，防止 XSS；明文 HTTP 的已知限制（§3.6） | C、E |
+| Docker、Docker Compose | Pi 上的 Nginx、成績 API、Prometheus、Grafana | E、A |
+| Monitoring | node_exporter、自訂 exporter、Prometheus、Grafana；觀察 Pi 3B 的 CPU、記憶體、溫度，以及遊戲的 FPS | A |
+| 資訊安全 | 密碼用 PBKDF2 加鹽雜湊、只存在遊戲筆電上；寫入要帶 token；伺服器端驗證輸入，防止 XSS；明文 HTTP 的已知限制（§3.6） | C、E |
 | DNS | 選做：用 dnsmasq 提供區網名稱 | E |
 | NFS | 選做 | — |
 | LDAP、Mail | 不做：對這個遊戲沒有實際用途 | — |

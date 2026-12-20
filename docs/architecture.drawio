@@ -14,16 +14,16 @@
           <mxGeometry x="190" y="52" width="1395" height="833" as="geometry"/>
         </mxCell>
 
-        <!-- Raspberry Pi -->
-        <mxCell id="pi" value="Raspberry Pi 3B：遊戲機" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=17;fillColor=#FFFFFF;strokeColor=#1C202A;strokeWidth=2;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="net">
+        <!-- 筆電 -->
+        <mxCell id="lap" value="筆電：遊戲機" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=17;fillColor=#FFFFFF;strokeColor=#1C202A;strokeWidth=2;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="net">
           <mxGeometry x="20" y="38" width="790" height="780" as="geometry"/>
         </mxCell>
-        <mxCell id="svc" value="systemd：tempobeat.service，以專用使用者 tempobeat 執行" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=14;fillColor=#FAFBFD;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="pi">
+        <mxCell id="app" value="TempoBeat（python -m tempobeat）：沒有網路也能玩" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=14;fillColor=#FAFBFD;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
           <mxGeometry x="12" y="36" width="766" height="566" as="geometry"/>
         </mxCell>
 
         <!-- 音訊 process -->
-        <mxCell id="audio" value="音訊 process" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=15;fillColor=#EEF2FB;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="svc">
+        <mxCell id="audio" value="音訊 process" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=15;fillColor=#EEF2FB;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="app">
           <mxGeometry x="12" y="34" width="742" height="114" as="geometry"/>
         </mxCell>
         <mxCell id="cap" value="&lt;b&gt;收音&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;sounddevice&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#3A4256;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="audio">
@@ -40,7 +40,7 @@
         </mxCell>
 
         <!-- 遊戲 process -->
-        <mxCell id="game" value="遊戲 process（pygame-ce）" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=15;fillColor=#EEF2FB;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="svc">
+        <mxCell id="game" value="遊戲 process（pygame-ce）" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=15;fillColor=#EEF2FB;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="app">
           <mxGeometry x="12" y="208" width="742" height="244" as="geometry"/>
         </mxCell>
         <mxCell id="kbd_in" value="&lt;b&gt;鍵盤模擬輸入&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;F 拍手、J 敲擊&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#3A4256;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="game">
@@ -61,62 +61,62 @@
         <mxCell id="sync" value="&lt;b&gt;同步執行緒&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;失敗就稍後重試&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="game">
           <mxGeometry x="576" y="182" width="154" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="ldb" value="&lt;b&gt;SQLite&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;帳號、成績&lt;/font&gt;" style="shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=10;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="svc">
+        <mxCell id="ldb" value="&lt;b&gt;SQLite&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;帳號、成績&lt;/font&gt;" style="shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=10;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="app">
           <mxGeometry x="345" y="472" width="140" height="84" as="geometry"/>
         </mxCell>
-        <mxCell id="hit_label" value="&lt;b&gt;HitEvent(t, label, conf)&lt;/b&gt;&lt;br&gt;multiprocessing.Queue" style="text;html=1;whiteSpace=wrap;align=right;verticalAlign=middle;fontSize=13;fontColor=#3A4256;fontFamily=Microsoft JhengHei;" vertex="1" parent="svc">
+        <mxCell id="hit_label" value="&lt;b&gt;HitEvent(t, label, conf)&lt;/b&gt;&lt;br&gt;multiprocessing.Queue" style="text;html=1;whiteSpace=wrap;align=right;verticalAlign=middle;fontSize=13;fontColor=#3A4256;fontFamily=Microsoft JhengHei;" vertex="1" parent="app">
           <mxGeometry x="458" y="156" width="198" height="44" as="geometry"/>
         </mxCell>
 
-        <!-- Pi 的監控指標與防火牆 -->
-        <mxCell id="mon" value="" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;container=1;collapsible=0;fillColor=#EDF7F2;strokeColor=#9CA6BA;" vertex="1" parent="pi">
-          <mxGeometry x="24" y="614" width="742" height="96" as="geometry"/>
+        <!-- 筆電的監控指標與防火牆 -->
+        <mxCell id="cexp" value="&lt;b&gt;自訂 exporter :9101（選做）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;FPS、事件延遲&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
+          <mxGeometry x="24" y="632" width="742" height="60" as="geometry"/>
         </mxCell>
-        <mxCell id="cexp" value="&lt;b&gt;自訂 exporter :9101&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;FPS、事件延遲&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="mon">
-          <mxGeometry x="12" y="18" width="250" height="60" as="geometry"/>
-        </mxCell>
-        <mxCell id="nexp" value="&lt;b&gt;node_exporter :9100&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;CPU、記憶體、溫度&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="mon">
-          <mxGeometry x="480" y="18" width="250" height="60" as="geometry"/>
-        </mxCell>
-        <mxCell id="pifw" value="&lt;b&gt;nftables&lt;/b&gt;：預設拒絕進入，只開放 22、9100、9101/tcp 給熱點網段" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=14;fillColor=#FDF1E7;strokeColor=#B4571E;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="pi">
+        <mxCell id="lapfw" value="&lt;b&gt;防火牆&lt;/b&gt;：只接受 Pi 連入 9101/tcp" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=14;fillColor=#FDF1E7;strokeColor=#B4571E;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
           <mxGeometry x="24" y="730" width="742" height="38" as="geometry"/>
         </mxCell>
 
-        <!-- Pi 的周邊設備 -->
+        <!-- 筆電的周邊設備 -->
         <mxCell id="mic" value="&lt;b&gt;USB 麥克風&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;Razer Seiren V3 Mini&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#9CA6BA;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="1">
           <mxGeometry x="15" y="192" width="155" height="70" as="geometry"/>
         </mxCell>
         <mxCell id="kbd" value="&lt;b&gt;鍵盤&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;麥克風的備援&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#9CA6BA;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="1">
           <mxGeometry x="15" y="364" width="155" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="hdmi" value="&lt;b&gt;螢幕&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;HDMI&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#9CA6BA;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="1">
+        <mxCell id="hdmi" value="&lt;b&gt;螢幕&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;內建或 HDMI&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#9CA6BA;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="1">
           <mxGeometry x="15" y="426" width="155" height="50" as="geometry"/>
         </mxCell>
         <mxCell id="phones" value="&lt;b&gt;耳機或喇叭&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;3.5 mm&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#9CA6BA;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="1">
           <mxGeometry x="15" y="516" width="155" height="50" as="geometry"/>
         </mxCell>
 
-        <!-- 筆電 -->
-        <mxCell id="lap" value="筆電：Docker Compose" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=17;fillColor=#FFFFFF;strokeColor=#1C202A;strokeWidth=2;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="net">
-          <mxGeometry x="1035" y="113" width="345" height="643" as="geometry"/>
+        <!-- Raspberry Pi -->
+        <mxCell id="pi" value="Raspberry Pi 3B：伺服器" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=17;fillColor=#FFFFFF;strokeColor=#1C202A;strokeWidth=2;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="net">
+          <mxGeometry x="1035" y="98" width="345" height="646" as="geometry"/>
         </mxCell>
-        <mxCell id="lapfw" value="&lt;b&gt;nftables&lt;/b&gt;：只開放 80/tcp" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=14;fillColor=#FDF1E7;strokeColor=#B4571E;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
-          <mxGeometry x="15" y="35" width="200" height="34" as="geometry"/>
+        <mxCell id="pifw" value="&lt;b&gt;nftables&lt;/b&gt;：只開放 22、80/tcp" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=14;fillColor=#FDF1E7;strokeColor=#B4571E;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="pi">
+          <mxGeometry x="15" y="35" width="220" height="34" as="geometry"/>
         </mxCell>
-        <mxCell id="nginx" value="&lt;b&gt;Nginx :80&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;排行榜網頁、反向代理、rate limit&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
-          <mxGeometry x="15" y="97" width="315" height="65" as="geometry"/>
+        <mxCell id="compose" value="Docker Compose（開機啟動）" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontStyle=1;fontSize=14;fillColor=#FAFBFD;strokeColor=#9CA6BA;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="pi">
+          <mxGeometry x="8" y="80" width="329" height="448" as="geometry"/>
         </mxCell>
-        <mxCell id="api" value="&lt;b&gt;成績 API&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;驗證 token、去重複&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
-          <mxGeometry x="15" y="225" width="145" height="62" as="geometry"/>
+        <mxCell id="nginx" value="&lt;b&gt;Nginx :80&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;排行榜網頁、反向代理、rate limit&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="compose">
+          <mxGeometry x="7" y="30" width="315" height="65" as="geometry"/>
         </mxCell>
-        <mxCell id="graf" value="&lt;b&gt;Grafana&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;儀表板&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
-          <mxGeometry x="185" y="225" width="145" height="62" as="geometry"/>
+        <mxCell id="api" value="&lt;b&gt;成績 API&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;驗證 token、去重複&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="compose">
+          <mxGeometry x="7" y="148" width="145" height="62" as="geometry"/>
         </mxCell>
-        <mxCell id="cdb" value="&lt;b&gt;SQLite&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;中央排行榜&lt;/font&gt;" style="shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=10;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
-          <mxGeometry x="15" y="350" width="145" height="84" as="geometry"/>
+        <mxCell id="graf" value="&lt;b&gt;Grafana&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;儀表板&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="compose">
+          <mxGeometry x="177" y="148" width="145" height="62" as="geometry"/>
         </mxCell>
-        <mxCell id="prom" value="&lt;b&gt;Prometheus&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;每 5 秒抓取一次&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="lap">
-          <mxGeometry x="15" y="555" width="315" height="64" as="geometry"/>
+        <mxCell id="cdb" value="&lt;b&gt;SQLite&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;中央排行榜&lt;/font&gt;" style="shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=10;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#2F5FD0;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="compose">
+          <mxGeometry x="7" y="258" width="145" height="84" as="geometry"/>
+        </mxCell>
+        <mxCell id="prom" value="&lt;b&gt;Prometheus&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;每 5 秒抓取一次&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="compose">
+          <mxGeometry x="7" y="370" width="315" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="nexp" value="&lt;b&gt;node_exporter :9100&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;CPU、記憶體、溫度&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#1B8A5A;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="pi">
+          <mxGeometry x="15" y="572" width="315" height="60" as="geometry"/>
         </mxCell>
 
         <!-- 熱點上的其他裝置 -->
@@ -124,7 +124,10 @@
           <mxGeometry x="1220" y="16" width="145" height="56" as="geometry"/>
         </mxCell>
         <mxCell id="devs" value="&lt;b&gt;開發者&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:13px&quot; color=&quot;#5A6478&quot;&gt;部署腳本&lt;/font&gt;" style="rounded=1;arcSize=8;absoluteArcSize=1;html=1;whiteSpace=wrap;fontSize=16;fillColor=#FFFFFF;strokeColor=#9CA6BA;strokeWidth=1.5;fontColor=#1C202A;fontFamily=Microsoft JhengHei;" vertex="1" parent="net">
-          <mxGeometry x="1220" y="767" width="145" height="50" as="geometry"/>
+          <mxGeometry x="1035" y="776" width="145" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="devs_note" value="&lt;b&gt;SSH :22，金鑰登入&lt;br&gt;rsync 部署、推送 .env&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#B4571E;fontFamily=Microsoft JhengHei;" vertex="1" parent="net">
+          <mxGeometry x="1190" y="776" width="190" height="50" as="geometry"/>
         </mxCell>
 
         <!-- 連線：遊戲核心 -->
@@ -182,36 +185,44 @@
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="1112" y="541"/>
-              <mxPoint x="1112" y="294.5"/>
+              <mxPoint x="1112" y="292.5"/>
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e_nginx_api" value="/api/" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#2F5FD0;fontColor=#2F5FD0;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FFFFFF;exitX=0.2302;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="nginx" target="api">
+        <mxCell id="e_nginx_api" value="/api/" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#2F5FD0;fontColor=#2F5FD0;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FAFBFD;exitX=0.2302;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="nginx" target="api">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
         <mxCell id="e_api_cdb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#2F5FD0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="api" target="cdb">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
         <mxCell id="e_phone_nginx" value="HTTP GET :80" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#2F5FD0;fontColor=#2F5FD0;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#F3F5F9;exitX=0.5;exitY=1;entryX=0.7698;entryY=0;" edge="1" parent="1" source="phone" target="nginx">
-          <mxGeometry x="-0.7" relative="1" as="geometry"/>
+          <mxGeometry x="-0.8" relative="1" as="geometry"/>
         </mxCell>
 
         <!-- 連線：監控 -->
-        <mxCell id="e_nginx_graf" value="/grafana/" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FFFFFF;exitX=0.7698;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="nginx" target="graf">
+        <mxCell id="e_nginx_graf" value="/grafana/" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FAFBFD;exitX=0.7698;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="nginx" target="graf">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="e_graf_prom" value="查詢" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.7698;entryY=0;" edge="1" parent="1" source="graf" target="prom">
+        <mxCell id="e_graf_prom" value="查詢" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FAFBFD;exitX=0.5;exitY=1;entryX=0.7698;entryY=0;" edge="1" parent="1" source="graf" target="prom">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="e_prom_mon" value="HTTP GET&lt;br&gt;:9100、:9101" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#F3F5F9;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="prom" target="mon">
+        <mxCell id="e_prom_nexp" value=":9100" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="prom" target="nexp">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="e_game_cexp" value="FPS、事件延遲" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FAFBFD;exitX=0.1846;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="game" target="cexp">
+        <mxCell id="e_prom_cexp" value="HTTP GET&lt;br&gt;:9101" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#F3F5F9;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="prom" target="cexp">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1112" y="632"/>
+              <mxPoint x="1112" y="752"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_game_cexp" value="FPS、事件延遲" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#1B8A5A;fontColor=#1B8A5A;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#FAFBFD;exitX=0.1846;exitY=1;entryX=0.1846;entryY=0;" edge="1" parent="1" source="game" target="cexp">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
 
         <!-- 連線：部署 -->
-        <mxCell id="e_devs_pi" value="SSH :22，金鑰登入&lt;br&gt;rsync 部署、推送 .env" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B4571E;fontColor=#B4571E;fontSize=13;fontStyle=1;fontFamily=Microsoft JhengHei;labelBackgroundColor=#F3F5F9;exitX=0;exitY=0.5;entryX=1;entryY=0.9667;" edge="1" parent="1" source="devs" target="pi">
+        <mxCell id="e_devs_pi" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B4571E;exitX=0.5;exitY=0;entryX=0.2101;entryY=1;" edge="1" parent="1" source="devs" target="pi">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
 
