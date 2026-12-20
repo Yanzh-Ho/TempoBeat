@@ -1,0 +1,4 @@
+# build 只需要這兩個檔案
+*
+!requirements.txt
+!api.py

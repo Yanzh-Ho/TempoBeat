@@ -1,0 +1,12 @@
+# 在自己的電腦上測試用，部署到 Pi 時不會讀這個檔案。用法見 README.md。
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:8080:80"
+
+  api:
+    volumes: !override
+      - local_db:/var/lib/tempobeat
+
+volumes:
+  local_db:

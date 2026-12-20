@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TempoBeat 排行榜</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>TempoBeat</h1>
+    <p>排行榜</p>
+    <div class="lanes" aria-hidden="true">
+      <div class="lane clap"><i></i><i></i><i></i></div>
+      <div class="lane knock"><i></i><i></i><i></i></div>
+    </div>
+  </header>
+  <main>
+    <nav id="songs" aria-label="選擇歌曲"></nav>
+    <ol id="entries"></ol>
+    <p id="status" role="status">載入中</p>
+    <noscript><p>這個網頁需要 JavaScript。</p></noscript>
+  </main>
+</body>
+</html>

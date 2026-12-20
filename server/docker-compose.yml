@@ -1,0 +1,48 @@
+# Pi 上的周邊服務（DESIGN §3.6）。由 deploy/tempobeat-server.service 在開機時啟動。
+# 在自己的電腦上測試時，要加上 docker-compose.local.yml，見 README.md。
+name: tempobeat
+
+# 限制 log 大小，避免寫滿 SD 卡
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 5m
+    max-file: "2"
+
+services:
+  # 唯一可以寫 ports 的服務
+  nginx:
+    image: nginx:1.30.9-alpine-slim
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+      - ./web:/usr/share/nginx/html:ro
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  api:
+    build: .
+    image: tempobeat-api
+    restart: unless-stopped
+    user: "${TEMPOBEAT_UID:?}:${TEMPOBEAT_GID:?}"
+    environment:
+      TEMPOBEAT_API_TOKEN: ${TEMPOBEAT_API_TOKEN:?}
+    volumes:
+      - type: bind
+        source: /var/lib/tempobeat
+        target: /var/lib/tempobeat
+        bind:
+          # 資料夾不存在時直接報錯。Docker 自動建立的資料夾屬於 root，API 會寫不進去
+          create_host_path: false
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+    logging: *logging

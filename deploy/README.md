@@ -11,7 +11,7 @@ Pi 用 Docker Compose 執行中央排行榜和監控（見 [DESIGN.md](../docs/D
 | `pi.env.example` | Pi 的 secret，複製成 `pi.env` 再填值 |
 | `laptop.env.example` | 遊戲筆電的設定，複製成 repo 根目錄的 `.env` 再填值 |
 
-> **`server/` 和 `monitoring/` 還沒有寫**，在那之前 `deploy.sh` 會直接停下來，不會動到 Pi。
+> **`monitoring/` 還沒有合進 main**，在那之前 `deploy.sh` 會直接停下來，不會動到 Pi。
 
 ## 第一次設定
 
