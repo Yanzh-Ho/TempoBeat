@@ -18,7 +18,7 @@
   - 筆電：Python 3.13 以上
   - Pi：64-bit Raspberry Pi OS、Docker
   - 版本控制：Git、GitHub
-  - 部署伺服器到 Pi：SSH（部署腳本開發中）
+  - 部署伺服器到 Pi：SSH，步驟見 [deploy/README.md](deploy/README.md)
   - AI agent 輔助開發，規則見 [AGENTS.md](AGENTS.md)
 - **軟體與影像資源**：
   - Python 套件：版本鎖定在 [requirements.txt](requirements.txt)

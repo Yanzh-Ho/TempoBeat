@@ -251,7 +251,7 @@ flowchart TD
 | node_exporter | Pi，`:9100`，直接裝在系統上 | A | Pi 的 CPU、記憶體、溫度。只給同一台的 Prometheus 抓，不對熱點開放 |
 | 自訂 exporter | 筆電，`:9101` | A（指標由 C 提供） | 遊戲 FPS、`HitEvent` 從 onset 到判定的延遲。選做，見 §7 的砍除順序 |
 | systemd unit | Pi | E（A 協助） | `tempobeat-server.service`：開機時執行 `docker compose up`；單一容器掛掉時，由 Compose 的 `restart` 設定重啟 |
-| 部署腳本 | 開發者的電腦 → Pi | E | `deploy/`：用 SSH 金鑰登入，rsync `server/` 和 `monitoring/`、推送 `.env`，再 `systemctl restart` |
+| 部署腳本 | 開發者的電腦 → Pi | E | `deploy/`：用 SSH 金鑰登入，rsync `server/` 和 `monitoring/`、推送 `.env`、準備映像檔，再 `systemctl restart`。第一次設定的步驟，以及 `server/` 和 `monitoring/` 要符合的條件，見 [deploy/README.md](../deploy/README.md) |
 | 防火牆 | 兩台都有 | A | Pi 用 nftables（`deploy/firewall/`），筆電用 Windows 防火牆，見下方 |
 
 遊戲不由部署腳本安裝：在筆電上 `git pull` 後用 `python -m tempobeat` 啟動。
@@ -291,8 +291,8 @@ Pi 用原生的 nftables，規則寫在自己的 table（`inet tempobeat`），�
 
 Pi 上有兩個和 Docker 有關的陷阱：
 
-- **Docker 發布的 port 走 `forward`，`input` 的規則擋不到。** 所以只有 Nginx 可以發布 port（`80`），成績 API、Prometheus、Grafana 都不寫 `ports`，只在 Compose 的內部網路互連。要限制 `80` 的來源，就在自己的 table 加一個 `forward` chain。
-- **容器連到 Pi 本身要經過 `input`。** Prometheus 在容器裡抓 node_exporter 時，來源介面是 Docker 的 bridge，會被預設拒絕的規則擋下，要另外放行從 bridge 進來的 `9100/tcp`。
+- **Docker 發布的 port 走 `forward`，`input` 的規則擋不到。** 所以只有 Nginx 可以發布 port（`80`），成績 API、Prometheus、Grafana 都不寫 `ports`，只在 Compose 的內部網路互連。`pi.nft` 另外有一個 `forward` chain，只放行從熱點進來的 `80`，不小心發布的其他 port 也連不到。
+- **容器連到 Pi 本身要經過 `input`。** Prometheus 在容器裡抓 node_exporter 時，來源介面是 Docker 的 bridge，會被預設拒絕的規則擋下，所以 `pi.nft` 另外放行從 bridge（`br-*`）進來的 `9100/tcp`。
 
 #### 熱點和 IP
 
@@ -369,12 +369,12 @@ Pi 上有兩個和 Docker 有關的陷阱：
 
 | 負責 | 內容 |
 |---|---|
-| A | 在筆電上重做硬體實驗：Seiren 的 WASAPI 設定、`pygame.mixer` 啟動抖動、端到端延遲。改 `deploy/firewall/pi.nft`：開 `80`、關掉對熱點開放的 `9100` 和 `9101`、處理 §3.6 的兩個 Docker 陷阱，然後重做[防火牆驗收](results/2026-12-20_firewall-pi.md) |
+| A | 在筆電上重做硬體實驗：Seiren 的 WASAPI 設定、`pygame.mixer` 啟動抖動、端到端延遲。在 Pi 上安裝新的 `deploy/firewall/pi.nft`，然後重做[防火牆驗收](results/2026-12-20_firewall-pi.md) |
 | B | 在筆電上錄一小份測試集，驗證現有的模型，決定要不要重錄（§4.2） |
 | C | 成績同步改從筆電送到 Pi |
-| E | 在 Pi 上停用並移除舊的 `tempobeat.service`，安裝 Docker，寫 `tempobeat-server.service`；`deploy/deploy.sh` 改成部署 `server/` 和 `monitoring/`；更新 `deploy/pi.env.example`（`TEMPOBEAT_SERVER_URL` 移到筆電的 `.env`）；在 Pi 上量記憶體（§3.6） |
+| E | 依 [deploy/README.md](../deploy/README.md) 設定 Pi：移除舊的 `tempobeat.service`，安裝 Docker 和 `tempobeat-server.service`；寫 `server/`；在 Pi 上量記憶體（§3.6） |
 
-**`deploy/` 裡現有的檔案還是舊架構**（把遊戲部署到 Pi），改好之前不要拿來部署。
+`deploy/` 已改成新架構，但 Pi 上裝的還是舊的。`server/` 和 `monitoring/` 寫好之後才能部署。
 
 - **遊戲核心永遠比周邊服務優先。** 助教試玩的體驗才是主要評分項目。
 - 進度落後時，依序砍掉：(1) 自訂 exporter，只留 node_exporter；(2) Grafana，改用 Prometheus 內建的圖表；(3) 排行榜網頁美化，只留純 HTML 表格。**防火牆和 SSH 部署不砍。**
