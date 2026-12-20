@@ -959,6 +959,133 @@ def test_pause_freezes_song_time_and_judging(tmp_path: Path) -> None:
     assert loop.ctx.last_judgement.judgement == JudgementType.PERFECT
 
 
+def _calibrating_loop(tmp_path: Path, clicks: list[float]) -> GameLoop:
+    """進入延遲校正（now=10.0）的主迴圈；clicks 記錄每次播 click 的時間。"""
+    current = [0.0]
+
+    def click() -> float:
+        clicks.append(current[0])
+        return current[0]
+
+    loop = GameLoop(
+        screen=pygame.Surface((1280, 720)),
+        hit_queue=None,
+        chart_paths=[_write_test_chart(tmp_path)],
+        music_dir=tmp_path,
+        play_music_fn=lambda _path: 100.0,
+        stop_music_fn=lambda _ms: None,
+        play_click_fn=click,
+    )
+    step = loop.step
+
+    def step_at(events: list[pygame.event.Event], now: float) -> None:
+        current[0] = now
+        step(events, now=now)
+
+    loop.step = step_at  # type: ignore[method-assign]
+    loop.ctx.audio_offset = 0.0
+    loop.start_calibration(now=10.0)
+    return loop
+
+
+@pytest.mark.parametrize(
+    "toggle",
+    [
+        _key_event(pygame.K_ESCAPE),
+        _key_event(pygame.K_p),
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(1165, 47)),
+    ],
+    ids=["esc", "p", "button"],
+)
+def test_calibration_pause_freezes_the_metronome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, toggle: pygame.event.Event
+) -> None:
+    """校正暫停時不播 click、不收打擊、不會結束；恢復後拍點順延，量到的 offset 不受影響。"""
+    saved: list[float] = []
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", saved.append)
+    clicks: list[float] = []
+    loop = _calibrating_loop(tmp_path, clicks)
+    cal = loop.ctx.calibration
+    beats = list(cal.beat_times)
+
+    def play(beat_times: list[float]) -> None:
+        for t in beat_times:
+            loop.step([], now=t)
+            loop.step([_key_event(pygame.K_f)], now=t + 0.030)
+
+    play(beats[:6])
+    paused_at = beats[5] + 0.2
+    loop.step([toggle], now=paused_at)
+    assert loop.ctx.paused
+    n_clicks = len(clicks)
+    for t in (paused_at + 1.0, beats[-1] + 5.0):
+        loop.step([_key_event(pygame.K_f)], now=t)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert len(clicks) == n_clicks
+    assert len(cal.recorded_deltas) == 6
+
+    loop.step([toggle], now=paused_at + 60.0)
+    assert not loop.ctx.paused
+    play([t + 60.0 for t in beats[6:]])
+    assert len(cal.recorded_deltas) == cal.total_beats
+    loop.step([], now=beats[-1] + 60.0 + cal.max_match_window + 0.01)
+    assert loop.ctx.state == GameState.PLAYING
+    assert saved == [pytest.approx(0.030)]
+
+
+def test_hit_after_resume_is_not_matched_to_a_click_before_the_pause(tmp_path: Path) -> None:
+    """暫停前已經播出的 click 是過去的事，恢復後的打擊不能拿來和它比。"""
+    loop = _calibrating_loop(tmp_path, [])
+    beat = loop.ctx.calibration.beat_times[0]
+    loop.step([], now=beat)
+    loop.step([_key_event(pygame.K_ESCAPE)], now=beat + 0.05)
+    loop.step([_key_event(pygame.K_ESCAPE)], now=beat + 30.0)
+    loop.step([_key_event(pygame.K_f)], now=beat + 30.1)
+    assert loop.ctx.calibration.recorded_deltas == []
+
+
+@pytest.mark.parametrize(
+    ("key", "state", "user"),
+    [
+        (pygame.K_q, GameState.SONG_SELECT, "player1"),
+        (pygame.K_RETURN, GameState.SONG_SELECT, "player1"),
+        (pygame.K_m, GameState.TITLE, None),
+    ],
+)
+def test_leave_calibration_from_pause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: int, state: GameState, user: str | None
+) -> None:
+    """校正暫停後可以返回選歌（保持登入），或回到主畫面（登出）；不會存 offset。"""
+    saved: list[float] = []
+    monkeypatch.setattr("tempobeat.game.loop.save_audio_offset", saved.append)
+    loop = _calibrating_loop(tmp_path, [])
+    loop.ctx.current_user = loop.ctx.auth_username = "player1"
+
+    loop.step([_key_event(key)], now=11.0)  # 沒暫停時，這些鍵沒有作用
+    assert loop.ctx.state == GameState.CALIBRATION
+    loop.step([_key_event(pygame.K_ESCAPE)], now=12.0)
+    loop.step([_key_event(key)], now=13.0)
+    assert loop.ctx.state == state
+    assert not loop.ctx.paused
+    assert loop.ctx.current_user == user
+    assert loop.ctx.auth_username == (user or "")
+    loop.step([], now=100.0)
+    assert loop.ctx.state == state
+    assert saved == []
+
+
+def test_restart_calibration_from_pause(tmp_path: Path) -> None:
+    """校正暫停後按 R，從預備拍重新開始。"""
+    loop = _calibrating_loop(tmp_path, [])
+    old = loop.ctx.calibration
+    loop.step([_key_event(pygame.K_ESCAPE)], now=12.0)
+    loop.step([_key_event(pygame.K_r)], now=20.0)
+    assert loop.ctx.state == GameState.CALIBRATION
+    assert not loop.ctx.paused
+    assert loop.ctx.calibration is not old
+    assert loop.ctx.calibration.start_time == 20.0
+
+
 def test_failed_restart_from_pause_returns_to_song_select_unpaused(tmp_path: Path) -> None:
     """暫停後按 R 重新開始但載入失敗時，退回選歌並解除暫停。"""
     loop = _playing_loop(tmp_path)
@@ -1046,6 +1173,9 @@ def test_renderer_draws_every_state(tmp_path: Path) -> None:
     loop.pause_game(101.2)
     renderer.render(screen, loop.ctx)
     loop.start_calibration(now=200.0)
+    loop.pause_game(201.0)
+    renderer.render(screen, loop.ctx)
+    loop.resume_from_pause(202.0)
     for state in GameState:
         loop.ctx.state = state
         renderer.render(screen, loop.ctx)

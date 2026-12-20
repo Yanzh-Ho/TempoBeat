@@ -105,6 +105,17 @@ class CalibrationSession:
         self._matched_beats.clear()
         self._next_click_index = 0
 
+    def shift(self, delta_sec: float) -> None:
+        """暫停後恢復時，把還沒播放的拍點往後移 delta_sec 秒。
+
+        actual_click_times 是已經播出的 click 的真實時間，不能跟著移。
+        """
+        if self.start_time is None:
+            return
+        self.start_time += delta_sec
+        self.click_times = [t + delta_sec for t in self.click_times]
+        self.beat_times = self.click_times[self.warmup_beats:]
+
     def consume_due_click(self, now: float) -> int | None:
         """檢查是否有尚未播放的節拍器拍點（含預備拍）已到達，回傳該拍在 click_times 的索引。
 
