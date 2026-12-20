@@ -374,7 +374,7 @@ Pi 上有兩個和 Docker 有關的陷阱：
 | C | 成績同步改從筆電送到 Pi |
 | E | 依 [deploy/README.md](../deploy/README.md) 設定 Pi：移除舊的 `tempobeat.service`，安裝 Docker 和 `tempobeat-server.service`；寫 `server/`；在 Pi 上量記憶體（§3.6） |
 
-`deploy/` 已改成新架構，但 Pi 上裝的還是舊的。`server/` 和 `monitoring/` 寫好之後才能部署。
+Pi 已在 2026-12-20 換成新架構，`server/` 和 `monitoring/` 都已部署並通過驗收，見[部署結果](results/2026-12-20_server-deploy-pi.md)。遊戲端的成績同步還沒寫。
 
 - **遊戲核心永遠比周邊服務優先。** 助教試玩的體驗才是主要評分項目。
 - 進度落後時，依序砍掉：(1) 自訂 exporter，只留 node_exporter；(2) Grafana，改用 Prometheus 內建的圖表；(3) 排行榜網頁美化，只留純 HTML 表格。**防火牆和 SSH 部署不砍。**
