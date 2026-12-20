@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import http.client
 import json
-import os
 import socket
 import sqlite3
 import sys
@@ -22,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from tempobeat.game.env_file import read_env
 from tempobeat.game.leaderboard import SYNC_DONE, SYNC_NEVER, LeaderboardStore
 from tempobeat.shared.score import ScoreReport
 
@@ -41,17 +41,8 @@ class ServerConfig:
 
 def load_server_config(env_path: Path) -> ServerConfig:
     """從 .env 讀取伺服器位址和 token，環境變數優先。缺少或格式不對時丟出 ValueError。"""
-    values: dict[str, str] = {}
-    if env_path.is_file():
-        # utf-8-sig：Windows 的記事本可能會在檔案開頭加上 BOM
-        for line in env_path.read_text(encoding="utf-8-sig").splitlines():
-            key, sep, value = line.partition("=")
-            if sep and not key.lstrip().startswith("#"):
-                values[key.strip()] = value.strip().strip("\"'")
-    for key in (URL_KEY, TOKEN_KEY):
-        values[key] = os.environ.get(key, "").strip() or values.get(key, "")
-
-    missing = [key for key in (URL_KEY, TOKEN_KEY) if not values[key]]
+    values = read_env(env_path, URL_KEY, TOKEN_KEY)
+    missing = [key for key, value in values.items() if not value]
     if missing:
         raise ValueError(f".env 沒有設定 {'、'.join(missing)}")
     url = values[URL_KEY].rstrip("/")

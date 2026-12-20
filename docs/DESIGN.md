@@ -250,7 +250,7 @@ flowchart TD
 | Nginx | Pi，容器，`:80` | E | 反向代理：`/api/` 轉到成績 API，`/grafana/` 轉到 Grafana；POST 有 rate limit |
 | Prometheus、Grafana | Pi，容器 | A | 每 5 秒抓一次指標 |
 | node_exporter | Pi，`:9100`，直接裝在系統上 | A | Pi 的 CPU、記憶體、溫度。只給同一台的 Prometheus 抓，不對熱點開放 |
-| 自訂 exporter | 筆電，`:9101` | A（指標由 C 提供） | 遊戲 FPS、`HitEvent` 從 onset 到判定的延遲。選做，見 §7 的砍除順序 |
+| 自訂 exporter | 筆電，`:9101` | A（指標由 C 提供） | `tempobeat/game/metrics.py`，在遊戲 process 的背景執行緒提供 `/metrics`：遊戲 FPS、麥克風的 `HitEvent` 從 onset 到判定的延遲、各類聲音的次數。選做，筆電的 `.env` 有設定 `TEMPOBEAT_METRICS_PORT` 才會啟動。設定步驟見 [monitoring/README.md](../monitoring/README.md) |
 | systemd unit | Pi | E（A 協助） | `tempobeat-server.service`：開機時執行 `docker compose up`；單一容器掛掉時，由 Compose 的 `restart` 設定重啟 |
 | 部署腳本 | 開發者的電腦 → Pi | E | `deploy/`：用 SSH 金鑰登入，rsync `server/` 和 `monitoring/`、推送 `.env`、準備映像檔，再 `systemctl restart`。第一次設定的步驟，以及 `server/` 和 `monitoring/` 要符合的條件，見 [deploy/README.md](../deploy/README.md) |
 | 防火牆 | 兩台都有 | A | Pi 用 nftables（`deploy/firewall/`），筆電用 Windows 防火牆，見下方 |
@@ -291,7 +291,7 @@ Pi 用原生的 nftables，規則寫在自己的 table（`inet tempobeat`），�
 | 主機 | 允許進入 | 備註 |
 |---|---|---|
 | Pi | `22/tcp`、`80/tcp`，只接受從 `wlan0` 進來的私有 IP | 其他預設拒絕，ping 和 mDNS（`pi.local`）除外。規則不寫死網段，換熱點不用改。開發期間另外允許從 Tailscale 連 `22/tcp`，demo 前移除。規則檔：`deploy/firewall/pi.nft` |
-| 筆電 | `9101/tcp`，只接受 Pi 的 IP | 有做自訂 exporter 才需要開；沒做就不用開任何 port。Windows 第一次執行時跳出的「允許存取」視窗不要直接按允許，那會對整個網段開放 |
+| 筆電 | `9101/tcp`，只接受 Pi 的 IP | 有啟用自訂 exporter 才需要開；沒有就不用開任何 port。**先建立規則，再啟動遊戲。** Windows 跳出的「允許存取」視窗按允許，會對整個網段開放；按取消，會留下一條封鎖規則，它優先於允許規則，Pi 就連不進來 |
 
 Pi 上有兩個和 Docker 有關的陷阱：
 
@@ -300,7 +300,7 @@ Pi 上有兩個和 Docker 有關的陷阱：
 
 #### 熱點和 IP
 
-- 手機熱點用 DHCP 分配 IP，每次 demo 的 IP 可能不一樣。筆電從 `TEMPOBEAT_SERVER_URL` 讀取 Pi 的位址；有做自訂 exporter 時，Prometheus 的設定檔也要寫筆電的 IP。demo 前在 Pi 上用 `ip addr`、在筆電上用 `ipconfig` 各查一次並更新。
+- 手機熱點用 DHCP 分配 IP，每次 demo 的 IP 可能不一樣。筆電從 `TEMPOBEAT_SERVER_URL` 讀取 Pi 的位址；有啟用自訂 exporter 時，Pi 的 `.env` 也要在 `LAPTOP_IP` 寫筆電的 IP，筆電的防火牆規則要寫 Pi 的 IP。demo 前在 Pi 上用 `ip addr`、在筆電上用 `ipconfig` 各查一次並更新。
 - 筆電可以先試 `http://pi.local`（mDNS），能用就不必每次改 IP。有的手機熱點會擋 mDNS，要在 demo 用的熱點上測過。
 - `pi.local` 會同時查到 IPv6 和 IPv4。Pi 的防火牆只接受 `fe80::/10` 的 IPv6，所以成績同步優先用 IPv4；先試公開的 IPv6 會等到逾時，每筆慢 5 秒。
 - 區網 DNS（dnsmasq）是選做項目，見 §5。
@@ -404,7 +404,7 @@ Pi 已在 2026-12-20 換成新架構，`server/` 和 `monitoring/` 都已部署�
   - 麥克風 LED 不是靜音狀態。
   - 麥克風、敲擊板和筆電對準膠帶標記。
   - 麥克風音量和錄訓練資料時相同，音訊增強是關閉的；播放音量照預設值。
-  - Pi 和筆電都連上熱點；確認兩台的 IP，必要時更新 `TEMPOBEAT_SERVER_URL` 和 Prometheus 的抓取目標。
+  - Pi 和筆電都連上熱點；確認兩台的 IP，必要時更新 `TEMPOBEAT_SERVER_URL`、`LAPTOP_IP` 和筆電的防火牆規則（步驟見 [monitoring/README.md](../monitoring/README.md)）。
   - Pi 的時間正確（`timedatectl`）。Pi 3B 沒有電池供電的時鐘，開機後要連上網路才會校時；時間不對，Grafana 會看不到資料。
   - Pi 上 `docker compose ps` 全部是 running；手機打得開排行榜網頁；Grafana 有資料。
   - 先由一位組員完整玩一遍，確認正常，並且確認成績有同步到中央排行榜。

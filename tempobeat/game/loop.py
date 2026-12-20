@@ -23,6 +23,7 @@ from tempobeat.game.calibration import (
 from tempobeat.game.judge import JudgeOutcome, JudgementType
 from tempobeat.game.keyboard_input import KeyboardInputHandler
 from tempobeat.game.leaderboard import LeaderboardEntry, LeaderboardStore
+from tempobeat.game.metrics import GameMetrics
 from tempobeat.game.timeline import ChartTimeline
 from tempobeat.shared.chart import Chart, ChartError, load_chart
 from tempobeat.shared.events import HitEvent, SoundLabel
@@ -118,6 +119,7 @@ class GameLoop:
         require_auth: bool = False,
         leaderboard_store: LeaderboardStore | None = None,
         on_score_recorded: Callable[[], None] | None = None,
+        metrics: GameMetrics | None = None,
     ) -> None:
         self.screen = screen
         self.hit_queue = hit_queue
@@ -131,6 +133,7 @@ class GameLoop:
         self.require_auth = require_auth
         self.leaderboard_store = leaderboard_store or LeaderboardStore()
         self.on_score_recorded = on_score_recorded  # 在主迴圈裡呼叫，不能等待
+        self.metrics = metrics or GameMetrics()
         self._leaderboard_return_state = GameState.SONG_SELECT
         self._chart_title_cache: dict[Path, str] = {}
 
@@ -364,6 +367,7 @@ class GameLoop:
                 # 關閉時也要清空 Queue，否則重新打開會一次冒出之前累積的打擊
                 if self.ctx.mic_on:
                     events.append(hit)
+                    self.metrics.observe_latency(hit.label, now - hit.t)
         if not typing:
             events.extend(self.keyboard.process_pygame_events(pygame_events, now=now))
         return events
@@ -805,3 +809,4 @@ class GameLoop:
                 self.renderer.render(self.screen, self.ctx)
                 pygame.display.flip()
             clock.tick(self.fps)
+            self.metrics.count_frame()

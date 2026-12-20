@@ -14,8 +14,8 @@ scrape_configs:
     static_configs:
       - targets: ["host.docker.internal:9100"]
 
-  # 遊戲筆電的自訂 exporter (:9101，選做：回報 FPS 與 HitEvent 事件延遲)
-  # Demo 前將 <LAPTOP_IP> 換成遊戲筆電在熱點上的 IP 並取消註解：
-  # - job_name: "laptop_game_exporter"
-  #   static_configs:
-  #     - targets: ["<LAPTOP_IP>:9101"]
+  # 遊戲筆電的自訂 exporter (:9101：回報 FPS 與 HitEvent 事件延遲)
+  # laptop 的 IP 由 .env 的 LAPTOP_IP 決定，見 docker-compose.yml。遊戲沒開時顯示 down 是正常的
+  - job_name: "laptop_game_exporter"
+    static_configs:
+      - targets: ["laptop:9101"]
