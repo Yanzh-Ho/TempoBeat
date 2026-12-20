@@ -7,7 +7,7 @@
 | `nginx/tempobeat.conf` | 提供排行榜網頁；`/api/` 轉到成績 API，`/grafana/` 轉到 Grafana；POST 有 rate limit |
 | `web/` | 排行榜網頁，每 5 秒更新一次 |
 | `api.py`、`Dockerfile`、`requirements.txt` | 成績 API（FastAPI、SQLite） |
-| `docker-compose.yml` | 正式設定 |
+| `docker-compose.yml` | 正式設定，會一併載入 [monitoring/](../monitoring/) 的 Prometheus 和 Grafana |
 | `docker-compose.local.yml`、`local.env.example` | 在自己的電腦上測試用 |
 
 ## 在自己的電腦上測試
@@ -18,7 +18,7 @@
 docker compose --env-file local.env.example -f docker-compose.yml -f docker-compose.local.yml up --build
 ```
 
-token 是 `dev-token`。停止並刪除測試資料：同一行指令，把 `up --build` 換成 `down -v`。
+token 是 `dev-token`。Grafana 在 <http://localhost:8080/grafana/>，帳號 `admin`，密碼 `dev-password`。停止並刪除測試資料：同一行指令，把 `up --build` 換成 `down -v`。
 
 API 的單元測試在 repo 根目錄執行。沒有安裝伺服器的套件時，這些測試會被略過：
 

@@ -1,12 +1,9 @@
-# 本機 / VM 開發測試用 override（將 Grafana 3000 與 Prometheus 9090 發布到本機）
+# 單獨測試監控用，部署到 Pi 時不會讀這個檔案。用法見 README.md。
 services:
   prometheus:
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
 
   grafana:
     ports:
-      - "3000:3000"
-    environment:
-      - GF_SERVER_ROOT_URL=http://localhost:3000/grafana/
-      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - "127.0.0.1:3000:3000"

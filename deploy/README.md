@@ -11,8 +11,6 @@ Pi 用 Docker Compose 執行中央排行榜和監控（見 [DESIGN.md](../docs/D
 | `pi.env.example` | Pi 的 secret，複製成 `pi.env` 再填值 |
 | `laptop.env.example` | 遊戲筆電的設定，複製成 repo 根目錄的 `.env` 再填值 |
 
-> **`monitoring/` 還沒有合進 main**，在那之前 `deploy.sh` 會直接停下來，不會動到 Pi。
-
 ## 第一次設定
 
 `tempobeat-pi` 是 `~/.ssh/config` 裡的主機名稱，登入的帳號要能免密碼 `sudo`。以下在 repo 根目錄執行，Windows 要用 WSL。
@@ -34,10 +32,11 @@ Pi 用 Docker Compose 執行中央排行榜和監控（見 [DESIGN.md](../docs/D
    cd
    ```
 
-3. 安裝 Docker，建立使用者和資料夾。`tempobeat` 不要加入 `docker` 群組，那等於給它 root 權限：
+3. 安裝 Docker 和 node_exporter，建立使用者和資料夾。`tempobeat` 不要加入 `docker` 群組，那等於給它 root 權限：
 
    ```bash
    sudo apt install docker.io docker-cli docker-compose rsync curl
+   sudo apt install --no-install-recommends prometheus-node-exporter
    id tempobeat || sudo useradd --system --create-home --home-dir /var/lib/tempobeat tempobeat
    sudo install -d -o "$USER" /opt/tempobeat
    sudo install -d /etc/tempobeat

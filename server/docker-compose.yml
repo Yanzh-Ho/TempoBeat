@@ -2,6 +2,10 @@
 # 在自己的電腦上測試時，要加上 docker-compose.local.yml，見 README.md。
 name: tempobeat
 
+# Prometheus 和 Grafana
+include:
+  - ../monitoring/docker-compose.yml
+
 # 限制 log 大小，避免寫滿 SD 卡
 x-logging: &logging
   driver: json-file
